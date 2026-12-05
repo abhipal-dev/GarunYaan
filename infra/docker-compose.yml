@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: timescale/timescaledb-ha:pg16
+    container_name: garunyaan-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: garunyaan
+      POSTGRES_USER: garunyaan
+      POSTGRES_PASSWORD: garunyaan_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres:/docker-entrypoint-initdb.d
+
+  redis:
+    image: redis:7-alpine
+    container_name: garunyaan-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+volumes:
+  pg_data:

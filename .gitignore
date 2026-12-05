@@ -1,0 +1,23 @@
+# Dependencies & build outputs
+node_modules/
+.next/
+out/
+dist/
+build/
+
+# Environment & logs
+.env
+.env.*
+!.env.example
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local study notes (keep local, do not push)
+docs/LEARNING_GUIDE.md
+docs/RND_ARCHITECTURE.md
+brand/
