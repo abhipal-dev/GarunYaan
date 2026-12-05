@@ -17,7 +17,8 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Local study notes (keep local, do not push)
+# Local study & planning notes (keep local, do not push)
 docs/LEARNING_GUIDE.md
 docs/RND_ARCHITECTURE.md
+docs/TODO.md
 brand/
