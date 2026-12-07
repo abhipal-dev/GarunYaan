@@ -111,5 +111,8 @@ export interface TranslationEntry {
   en: string;
   ar: string;
   hi: string;
+  editCount?: number;
+  updatedBy?: string;
+  updatedAt?: string;
 }
 

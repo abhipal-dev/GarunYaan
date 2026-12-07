@@ -13,6 +13,11 @@ const entrySchema = z.object({
 
 const bulkSaveSchema = z.object({
   entries: z.array(entrySchema).min(1),
+  updateExisting: z.boolean().optional().default(true),
+});
+
+const deleteKeysSchema = z.object({
+  keys: z.array(z.string().trim().min(1)).min(1),
 });
 
 function getActor(request: FastifyRequest): AuthUser | null {
@@ -59,7 +64,11 @@ export async function registerI18nRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(422).send({ error: 'Invalid translation entries.' });
     }
 
-    const updated = translationStore.upsertMany(parsed.data.entries);
+    const updated = translationStore.upsertMany(
+      parsed.data.entries,
+      actor.username,
+      parsed.data.updateExisting
+    );
     return { entries: updated };
   });
 
@@ -75,7 +84,23 @@ export async function registerI18nRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(422).send({ error: 'Provide key and translation values.' });
     }
 
-    const updated = translationStore.upsertMany([parsed.data]);
+    const updated = translationStore.upsertMany([parsed.data], actor.username, true);
     return reply.status(201).send({ entries: updated });
+  });
+
+  app.delete('/v1/i18n/keys', async (request, reply) => {
+    const actor = getActor(request);
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+    if (actor.role !== 'root' && actor.role !== 'admin') {
+      return reply.status(403).send({ error: 'Only Root or Admin can remove language keys.' });
+    }
+
+    const parsed = deleteKeysSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(422).send({ error: 'Select at least one key to remove.' });
+    }
+
+    const updated = translationStore.removeKeys(parsed.data.keys);
+    return { entries: updated };
   });
 }

@@ -14,21 +14,21 @@ interface OverviewSectionProps {
   t: (key: string, fallback: string) => string;
 }
 
-const CHART_7D = [
-  { day: '01 Dec', vehicles: 18, pings: 2450, revInr: 4200 },
-  { day: '02 Dec', vehicles: 22, pings: 3120, revInr: 5800 },
-  { day: '03 Dec', vehicles: 25, pings: 3890, revInr: 6400 },
-  { day: '04 Dec', vehicles: 29, pings: 4410, revInr: 7900 },
-  { day: '05 Dec', vehicles: 27, pings: 4120, revInr: 7200 },
-  { day: '06 Dec', vehicles: 33, pings: 5280, revInr: 8900 },
-  { day: '07 Dec', vehicles: 38, pings: 6150, revInr: 10400 },
+const BILLING_7D = [
+  { label: '01 Dec', totalInr: 6200, paidInr: 4900, outstandingInr: 1300 },
+  { label: '02 Dec', totalInr: 7400, paidInr: 5800, outstandingInr: 1600 },
+  { label: '03 Dec', totalInr: 8100, paidInr: 6500, outstandingInr: 1600 },
+  { label: '04 Dec', totalInr: 9800, paidInr: 8100, outstandingInr: 1700 },
+  { label: '05 Dec', totalInr: 8900, paidInr: 7200, outstandingInr: 1700 },
+  { label: '06 Dec', totalInr: 11200, paidInr: 9400, outstandingInr: 1800 },
+  { label: '07 Dec', totalInr: 12400, paidInr: 10300, outstandingInr: 2100 },
 ];
 
-const CHART_MONTHLY = [
-  { day: 'Week 1', vehicles: 14, pings: 1920, revInr: 3100 },
-  { day: 'Week 2', vehicles: 20, pings: 2840, revInr: 4950 },
-  { day: 'Week 3', vehicles: 26, pings: 3910, revInr: 6800 },
-  { day: 'Week 4', vehicles: 38, pings: 6150, revInr: 10400 },
+const BILLING_MONTHLY = [
+  { label: 'Sep 2026', totalInr: 24500, paidInr: 22100, outstandingInr: 2400 },
+  { label: 'Oct 2026', totalInr: 31200, paidInr: 28900, outstandingInr: 2300 },
+  { label: 'Nov 2026', totalInr: 36800, paidInr: 34200, outstandingInr: 2600 },
+  { label: 'Dec 2026', totalInr: 42400, paidInr: 38900, outstandingInr: 3500 },
 ];
 
 export function OverviewSection({
@@ -37,9 +37,8 @@ export function OverviewSection({
   vehicles,
   onNavigate,
 }: OverviewSectionProps) {
-  const [chartRange, setChartRange] = useState<'7d' | '30d'>('7d');
-  const [metric, setMetric] = useState<'pings' | 'revInr' | 'vehicles'>('revInr');
-  const [selectedIdx, setSelectedIdx] = useState<number>(5);
+  const [range, setRange] = useState<'7d' | 'monthly'>('7d');
+  const [selectedIdx, setSelectedIdx] = useState<number>(6);
   const [billingScope, setBillingScope] = useState<'Monthly' | 'Lifetime'>('Monthly');
 
   const allAccounts = [...admins, ...fleets];
@@ -51,31 +50,26 @@ export function OverviewSection({
 
   const adminPoolTotal = admins.reduce((sum, a) => sum + a.license.maxVehicles, 0);
   const fleetLicensedTotal = fleets.reduce((sum, f) => sum + f.license.maxVehicles, 0);
-  const estMonthlyRevenue = fleetLicensedTotal * 149;
+  const estPaidInr = activeTrackers.length * 149;
+  const estOutstandingInr = Math.max(0, fleetLicensedTotal - activeTrackers.length) * 149;
 
-  const series = chartRange === '7d' ? CHART_7D : CHART_MONTHLY;
+  const series = range === '7d' ? BILLING_7D : BILLING_MONTHLY;
   const clampedIdx = Math.min(selectedIdx, series.length - 1);
-  const activeDay = series[clampedIdx];
-
-  const maxMetricVal =
-    metric === 'revInr' ? 12000 : metric === 'pings' ? 7000 : 45;
-
+  const activeBilling = series[clampedIdx];
+  const maxBilling = range === '7d' ? 14000 : 48000;
   const yTicks =
-    metric === 'revInr'
-      ? ['₹12k', '₹8k', '₹4k', '₹0']
-      : metric === 'pings'
-      ? ['7k', '4.6k', '2.3k', '0']
-      : ['45', '30', '15', '0'];
+    range === '7d'
+      ? ['₹14k', '₹10.5k', '₹7k', '₹3.5k', '₹0']
+      : ['₹48k', '₹36k', '₹24k', '₹12k', '₹0'];
 
   return (
     <div className="space-y-5">
       {/* Row 1: 4 Illustrated KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: Users */}
         <button
           type="button"
           onClick={() => onNavigate('users')}
-          className="text-left bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm hover:border-[#1467e8] hover:shadow-md transition-all flex items-center justify-between gap-3 cursor-pointer"
+          className="text-left bg-white border border-slate-200 rounded-2xl p-4 shadow-xs hover:border-[#1467e8] hover:shadow-md transition-all flex items-center justify-between gap-3 cursor-pointer"
         >
           <svg viewBox="0 0 48 48" className="w-12 h-12 shrink-0" aria-hidden="true">
             <circle cx="24" cy="15" r="7" fill="#FDBA74" />
@@ -86,16 +80,15 @@ export function OverviewSection({
             <div className="text-xs font-semibold text-slate-500">Total Users</div>
             <div className="gy-ui-num text-2xl font-bold text-[#102c4a]">{allAccounts.length}</div>
             <div className="text-[11px] font-medium text-slate-500">
-              Active: <span className="text-emerald-600 font-bold">{activeAccounts.length}</span>
+              Active Users: <span className="text-emerald-600 font-bold">{activeAccounts.length}</span>
             </div>
           </div>
         </button>
 
-        {/* KPI 2: Trackers */}
         <button
           type="button"
           onClick={() => onNavigate('trackers')}
-          className="text-left bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm hover:border-[#1467e8] hover:shadow-md transition-all flex items-center justify-between gap-3 cursor-pointer"
+          className="text-left bg-white border border-slate-200 rounded-2xl p-4 shadow-xs hover:border-[#1467e8] hover:shadow-md transition-all flex items-center justify-between gap-3 cursor-pointer"
         >
           <svg viewBox="0 0 48 48" className="w-12 h-12 shrink-0" aria-hidden="true">
             <rect x="11" y="8" width="26" height="32" rx="3" fill="#475569" />
@@ -107,16 +100,15 @@ export function OverviewSection({
             <div className="text-xs font-semibold text-slate-500">Active Trackers</div>
             <div className="gy-ui-num text-2xl font-bold text-[#1467e8]">{activeTrackers.length}</div>
             <div className="text-[11px] font-medium text-slate-500">
-              Total Registered: <span className="text-emerald-600 font-bold">{vehicles.length}</span>
+              Total Trackers: <span className="text-emerald-600 font-bold">{vehicles.length}</span>
             </div>
           </div>
         </button>
 
-        {/* KPI 3: Licenses */}
         <button
           type="button"
           onClick={() => onNavigate('users')}
-          className="text-left bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm hover:border-[#1467e8] hover:shadow-md transition-all flex items-center justify-between gap-3 cursor-pointer"
+          className="text-left bg-white border border-slate-200 rounded-2xl p-4 shadow-xs hover:border-[#1467e8] hover:shadow-md transition-all flex items-center justify-between gap-3 cursor-pointer"
         >
           <svg viewBox="0 0 48 48" className="w-12 h-12 shrink-0" aria-hidden="true">
             <rect x="9" y="9" width="22" height="28" rx="3" fill="#F1F5F9" stroke="#475569" strokeWidth="1.6" />
@@ -125,19 +117,18 @@ export function OverviewSection({
             <path d="M29.5 32l2.3 2.3 4.4-4.4" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <div className="text-right space-y-0.5">
-            <div className="text-xs font-semibold text-slate-500">Allotted Licenses</div>
+            <div className="text-xs font-semibold text-slate-500">Total Licenses</div>
             <div className="gy-ui-num text-2xl font-bold text-[#102c4a]">
               {fleetLicensedTotal}
               <span className="text-sm font-semibold text-slate-400">/{adminPoolTotal || fleetLicensedTotal}</span>
             </div>
             <div className="text-[11px] font-medium text-slate-500">
-              In Use: <span className="text-emerald-600 font-bold">{activeTrackers.length}/{fleetLicensedTotal}</span>
+              Active Licenses: <span className="text-emerald-600 font-bold">{activeTrackers.length}/{fleetLicensedTotal}</span>
             </div>
           </div>
         </button>
 
-        {/* KPI 4: Billing Summary */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center justify-between gap-3">
           <div className="space-y-2">
             <svg viewBox="0 0 48 48" className="w-10 h-10" aria-hidden="true">
               <rect x="9" y="8" width="21" height="26" rx="3" fill="#F8FAFC" stroke="#475569" strokeWidth="1.6" />
@@ -154,148 +145,131 @@ export function OverviewSection({
             </button>
           </div>
           <div className="text-right space-y-0.5">
-            <div className="text-xs font-semibold text-slate-500">Plan Value</div>
-            <div className="gy-ui-num text-2xl font-bold text-[#102c4a]">
-              ₹{(billingScope === 'Monthly' ? estMonthlyRevenue : estMonthlyRevenue * 12).toLocaleString('en-IN')}
+            <div className="text-xs font-semibold text-slate-500">Paid Amount</div>
+            <div className="gy-ui-num text-xl font-bold text-[#1467e8]">
+              ₹{(billingScope === 'Monthly' ? estPaidInr : estPaidInr * 12).toLocaleString('en-IN')}
             </div>
-            <div className="text-[11px] font-medium text-emerald-600 font-semibold">₹149 / vehicle / mo</div>
+            <div className="text-[11px] font-medium text-slate-500">
+              Outstanding: <span className="text-emerald-600 font-bold">₹{estOutstandingInr.toLocaleString('en-IN')}</span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Row 2: Crisp Interactive Column Graph (Zero SVG Distortion / Overlap) */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-sm space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* Row 2: Billing-Only Payment Graph (matching Screenshot 2 structure) */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="font-display font-bold text-lg text-[#102c4a]">
-              Fleet Activity &amp; Revenue Overview
+            <h2 className="font-display font-bold text-base text-[#102c4a]">
+              Payment &amp; Billing Graph (INR ₹)
             </h2>
-            {/* Clean Inline Selected Day Inspector — never collides with bars */}
-            <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="px-2.5 py-0.5 rounded-md bg-[#061a31] text-white font-bold">
-                {activeDay.day}
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <span className="px-2 py-0.5 rounded bg-slate-100 font-bold text-[#102c4a]">
+                {activeBilling.label}
               </span>
-              <span className="text-slate-600">
-                Vehicles: <strong className="gy-ui-num text-[#102c4a]">{activeDay.vehicles}</strong>
+              <span className="inline-flex items-center gap-1.5 text-slate-600">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#1467e8]" />
+                Total Billed:{' '}
+                <strong className="gy-ui-num text-[#102c4a]">
+                  ₹{activeBilling.totalInr.toLocaleString('en-IN')}
+                </strong>
               </span>
-              <span className="text-slate-600">
-                GPS Pings: <strong className="gy-ui-num text-[#1467e8]">{activeDay.pings.toLocaleString()}</strong>
+              <span className="inline-flex items-center gap-1.5 text-slate-600">
+                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" />
+                Paid:{' '}
+                <strong className="gy-ui-num text-emerald-700">
+                  ₹{activeBilling.paidInr.toLocaleString('en-IN')}
+                </strong>
               </span>
-              <span className="text-slate-600">
-                Billing: <strong className="gy-ui-num text-emerald-700">₹{activeDay.revInr.toLocaleString('en-IN')}</strong>
+              <span className="inline-flex items-center gap-1.5 text-slate-600">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#FF7A00]" />
+                Outstanding:{' '}
+                <strong className="gy-ui-num text-[#EA580C]">
+                  ₹{activeBilling.outstandingInr.toLocaleString('en-IN')}
+                </strong>
               </span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Metric Toggle */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
-              {[
-                { id: 'revInr', label: 'Billing ₹' },
-                { id: 'pings', label: 'GPS Pings' },
-                { id: 'vehicles', label: 'Vehicles' },
-              ].map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setMetric(m.id as typeof metric)}
-                  className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                    metric === m.id ? 'bg-white text-[#102c4a] shadow-sm' : 'text-slate-600 hover:text-[#102c4a]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Range Toggle */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setChartRange('7d');
-                  setSelectedIdx(5);
-                }}
-                className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                  chartRange === '7d' ? 'bg-white text-[#102c4a] shadow-sm' : 'text-slate-600'
-                }`}
-              >
-                7 Days
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setChartRange('30d');
-                  setSelectedIdx(2);
-                }}
-                className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                  chartRange === '30d' ? 'bg-white text-[#102c4a] shadow-sm' : 'text-slate-600'
-                }`}
-              >
-                Monthly
-              </button>
-            </div>
+          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setRange('7d');
+                setSelectedIdx(6);
+              }}
+              className={`px-3 py-1 rounded-lg cursor-pointer transition-colors ${
+                range === '7d' ? 'bg-white text-[#102c4a] shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              01-12-2026 To 07-12-2026
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRange('monthly');
+                setSelectedIdx(3);
+              }}
+              className={`px-3 py-1 rounded-lg cursor-pointer transition-colors ${
+                range === 'monthly' ? 'bg-white text-[#102c4a] shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Monthly
+            </button>
           </div>
         </div>
 
-        {/* Clean Flexbox Column Chart Area */}
-        <div className="flex gap-3 pt-2">
-          {/* Y-Axis Scale */}
-          <div className="w-10 flex flex-col justify-between text-right text-[11px] font-medium text-slate-400 pb-7 select-none">
+        {/* Crisp Grouped Billing Columns */}
+        <div className="flex gap-3 pt-1">
+          <div className="w-12 flex flex-col justify-between text-right text-[11px] font-medium text-slate-400 pb-6 select-none">
             {yTicks.map((lbl) => (
               <span key={lbl}>{lbl}</span>
             ))}
           </div>
 
-          {/* Interactive Bars */}
           <div className="flex-1 flex flex-col">
-            <div className="h-44 border-b border-l border-slate-200 px-3 sm:px-6 flex items-end justify-around gap-3 bg-gradient-to-t from-slate-50/60 to-transparent rounded-tr-xl">
-              {series.map((item, idx) => {
-                const rawVal = item[metric];
-                const pct = Math.max(12, Math.min(96, Math.round((rawVal / maxMetricVal) * 100)));
+            <div className="h-48 border-b border-l border-slate-200 px-2 sm:px-6 flex items-end justify-around gap-2 bg-gradient-to-t from-blue-50/40 to-transparent rounded-tr-xl">
+              {series.map((row, idx) => {
+                const totalPct = Math.max(10, Math.min(96, Math.round((row.totalInr / maxBilling) * 100)));
+                const paidPct = Math.max(8, Math.min(96, Math.round((row.paidInr / maxBilling) * 100)));
                 const isSelected = idx === clampedIdx;
 
                 return (
                   <button
-                    key={item.day}
+                    key={row.label}
                     type="button"
                     onMouseEnter={() => setSelectedIdx(idx)}
                     onClick={() => setSelectedIdx(idx)}
-                    className="flex-1 max-w-[74px] h-full flex flex-col justify-end items-center gap-1.5 pb-0.5 group cursor-pointer"
+                    className={`flex-1 max-w-[84px] h-full flex items-end justify-center gap-1.5 px-1 rounded-t-lg transition-colors cursor-pointer ${
+                      isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50/80'
+                    }`}
                   >
-                    <span
-                      className={`gy-ui-num text-[11px] font-bold transition-opacity ${
-                        isSelected ? 'text-[#EA580C] opacity-100' : 'text-slate-500 opacity-0 group-hover:opacity-100'
-                      }`}
-                    >
-                      {metric === 'revInr' ? `₹${(rawVal / 1000).toFixed(1)}k` : rawVal.toLocaleString()}
-                    </span>
-
                     <div
-                      className={`w-full max-w-[42px] rounded-t-lg transition-all duration-300 ${
-                        isSelected
-                          ? 'bg-gradient-to-t from-[#FF7A00] to-[#FF9E44] shadow-md'
-                          : 'bg-gradient-to-t from-[#1467e8] to-[#569eff] group-hover:from-[#0f52be] group-hover:to-[#3b8df7]'
-                      }`}
-                      style={{ height: `${pct}%` }}
+                      className="w-4 sm:w-5 rounded-t bg-[#1467e8] transition-all duration-300"
+                      style={{ height: `${totalPct}%` }}
+                      title={`Total: ₹${row.totalInr}`}
+                    />
+                    <div
+                      className="w-4 sm:w-5 rounded-t bg-emerald-500 transition-all duration-300"
+                      style={{ height: `${paidPct}%` }}
+                      title={`Paid: ₹${row.paidInr}`}
                     />
                   </button>
                 );
               })}
             </div>
 
-            {/* X-Axis Dates */}
-            <div className="px-3 sm:px-6 pt-2.5 flex justify-around gap-3">
-              {series.map((item, idx) => (
+            <div className="px-2 sm:px-6 pt-2 flex justify-around gap-2">
+              {series.map((row, idx) => (
                 <button
-                  key={item.day}
+                  key={row.label}
                   type="button"
                   onClick={() => setSelectedIdx(idx)}
-                  className={`flex-1 max-w-[74px] text-center text-[11px] font-semibold cursor-pointer ${
-                    idx === clampedIdx ? 'text-[#102c4a]' : 'text-slate-500'
+                  className={`flex-1 max-w-[84px] text-center text-[11px] font-semibold cursor-pointer ${
+                    idx === clampedIdx ? 'text-[#1467e8]' : 'text-slate-500'
                   }`}
                 >
-                  {item.day}
+                  {row.label}
                 </button>
               ))}
             </div>
@@ -303,10 +277,10 @@ export function OverviewSection({
         </div>
       </div>
 
-      {/* Row 3: 4 Bottom Operational Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Card 1: Top Active Users */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex flex-col">
+      {/* Row 3: 4 Side-by-Side Bottom Panels (lg:grid-cols-4) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* 1. Top Active Users Table */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <h3 className="font-display font-bold text-sm text-[#102c4a]">Top Active Users</h3>
             <button
@@ -314,13 +288,13 @@ export function OverviewSection({
               onClick={() => onNavigate('users')}
               className="text-[11px] font-semibold text-[#1467e8] hover:underline cursor-pointer"
             >
-              Manage →
+              View All
             </button>
           </div>
-          <div className="rounded-xl overflow-hidden border border-slate-200 text-xs">
-            <div className="grid grid-cols-2 px-3 py-2 bg-emerald-100 text-emerald-950 font-bold">
+          <div className="rounded-xl overflow-hidden border border-slate-200 text-xs flex-1">
+            <div className="grid grid-cols-2 px-3 py-2 bg-emerald-500/20 text-emerald-950 font-bold border-b border-emerald-200">
               <span>Username</span>
-              <span className="text-right">Quota / Role</span>
+              <span className="text-right">Vehicles</span>
             </div>
             <div className="divide-y divide-slate-100">
               {activeAccounts.slice(0, 5).map((u, idx) => (
@@ -328,13 +302,13 @@ export function OverviewSection({
                   key={u.id}
                   type="button"
                   onClick={() => onNavigate('users')}
-                  className={`w-full grid grid-cols-2 px-3 py-2 text-left hover:bg-emerald-50 cursor-pointer ${
+                  className={`w-full grid grid-cols-2 px-3 py-2 text-left hover:bg-emerald-50 transition-colors cursor-pointer ${
                     idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'
                   }`}
                 >
-                  <span className="font-mono font-semibold text-[#102c4a] truncate">@{u.username}</span>
+                  <span className="font-semibold text-[#102c4a] truncate">{u.username}</span>
                   <span className="text-right text-slate-600 gy-ui-num">
-                    {u.role} · {u.license.usedVehicles}/{u.license.maxVehicles}
+                    {u.license.usedVehicles}/{u.license.maxVehicles}
                   </span>
                 </button>
               ))}
@@ -342,27 +316,27 @@ export function OverviewSection({
           </div>
         </div>
 
-        {/* Card 2: Inactive / Watchlist Users */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex flex-col">
+        {/* 2. Top Inactive / Suspended Users Table */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-display font-bold text-sm text-[#102c4a]">Inactive / Watchlist</h3>
+            <h3 className="font-display font-bold text-sm text-[#102c4a]">Top Inactive Users</h3>
             <button
               type="button"
               onClick={() => onNavigate('users')}
               className="text-[11px] font-semibold text-[#1467e8] hover:underline cursor-pointer"
             >
-              Review →
+              Review
             </button>
           </div>
-          <div className="rounded-xl overflow-hidden border border-slate-200 text-xs flex-1">
-            <div className="grid grid-cols-2 px-3 py-2 bg-rose-100 text-rose-950 font-bold">
+          <div className="rounded-xl overflow-hidden border border-slate-200 text-xs flex-1 flex flex-col">
+            <div className="grid grid-cols-2 px-3 py-2 bg-rose-500/20 text-rose-950 font-bold border-b border-rose-200">
               <span>Username</span>
               <span className="text-right">Status</span>
             </div>
             {suspendedAccounts.length === 0 ? (
-              <div className="p-5 text-center text-slate-500 space-y-1">
-                <div className="font-semibold text-emerald-700">All accounts healthy</div>
-                <div>No suspended users right now.</div>
+              <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-slate-500">
+                <span className="font-semibold text-emerald-700">0 Inactive Users</span>
+                <span className="text-[11px] mt-0.5">All accounts are currently active</span>
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
@@ -370,10 +344,10 @@ export function OverviewSection({
                   <div
                     key={u.id}
                     className={`grid grid-cols-2 px-3 py-2 ${
-                      idx % 2 === 1 ? 'bg-rose-50/60' : 'bg-white'
+                      idx % 2 === 1 ? 'bg-rose-50/50' : 'bg-white'
                     }`}
                   >
-                    <span className="font-mono font-semibold text-[#102c4a] truncate">@{u.username}</span>
+                    <span className="font-semibold text-[#102c4a] truncate">{u.username}</span>
                     <span className="text-right text-rose-700 font-semibold">Suspended</span>
                   </div>
                 ))}
@@ -382,8 +356,8 @@ export function OverviewSection({
           </div>
         </div>
 
-        {/* Card 3: Top Active Trackers */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+        {/* 3. Top Active Trackers Bar Chart (h-full parent wrapper fixes 0px bars!) */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
             <h3 className="font-display font-bold text-sm text-[#102c4a]">Top Active Trackers</h3>
             <button
@@ -391,22 +365,22 @@ export function OverviewSection({
               onClick={() => onNavigate('trackers')}
               className="text-[11px] font-semibold text-[#1467e8] hover:underline cursor-pointer"
             >
-              All →
+              All ({activeTrackers.length})
             </button>
           </div>
 
-          <div className="flex items-end justify-around gap-2 h-32 pt-3 px-2 border-b border-slate-200">
+          <div className="h-36 border-b border-l border-slate-200 px-3 flex items-end justify-around gap-2.5 bg-slate-50/50 rounded-tr-lg">
             {(activeTrackers.length > 0 ? activeTrackers.slice(0, 6) : vehicles.slice(0, 4)).map(
               (v, idx) => {
-                const heightPct = 38 + ((idx * 17 + v.registrationNumber.length * 9) % 56);
+                const heightPct = 42 + ((idx * 19 + v.registrationNumber.length * 7) % 52);
                 return (
                   <div
                     key={v.vehicleId}
-                    className="flex-1 flex flex-col items-center gap-1 group cursor-pointer"
-                    title={v.registrationNumber}
+                    className="flex-1 h-full flex flex-col justify-end items-center group"
+                    title={`${v.registrationNumber} · ${v.driverName}`}
                   >
                     <div
-                      className="w-full max-w-[22px] rounded-t-md bg-[#2f7ef7] group-hover:bg-[#FF7A00] transition-colors"
+                      className="w-full max-w-[20px] rounded-t bg-[#2f7ef7] group-hover:bg-[#FF7A00] transition-colors"
                       style={{ height: `${heightPct}%` }}
                     />
                   </div>
@@ -414,49 +388,57 @@ export function OverviewSection({
               }
             )}
           </div>
-          <div className="pt-2 flex justify-between text-[11px] text-slate-500">
-            <span>Synced vehicles ({activeTrackers.length})</span>
-            <span>6-digit pairing live</span>
+
+          <div className="pt-2 flex justify-around text-[10px] font-mono text-slate-500">
+            {activeTrackers.slice(0, 6).map((v) => (
+              <span key={v.vehicleId} className="truncate max-w-[46px]">
+                {v.registrationNumber.slice(-4)}
+              </span>
+            ))}
           </div>
         </div>
 
-        {/* Card 4: Idle / Inactive Trackers */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+        {/* 4. Top Inactive Trackers Bar Chart */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-display font-bold text-sm text-[#102c4a]">Idle / Inactive Trackers</h3>
+            <h3 className="font-display font-bold text-sm text-[#102c4a]">Top Inactive Trackers</h3>
             <button
               type="button"
               onClick={() => onNavigate('trackers')}
               className="text-[11px] font-semibold text-[#1467e8] hover:underline cursor-pointer"
             >
-              Inspect →
+              Inspect ({inactiveTrackers.length})
             </button>
           </div>
 
           {inactiveTrackers.length === 0 ? (
-            <div className="h-32 flex flex-col items-center justify-center text-center text-xs text-slate-500 bg-slate-50 rounded-xl p-3">
-              <strong className="text-emerald-700 mb-1">0 Idle / Inactive</strong>
-              <span>Every licensed tracker is active.</span>
+            <div className="h-36 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center p-3 text-center text-xs text-slate-500">
+              <strong className="text-emerald-700">0 Inactive Trackers</strong>
+              <span className="text-[11px] mt-0.5">All registered units are active</span>
             </div>
           ) : (
-            <div className="flex items-end justify-around gap-2 h-32 pt-3 px-2 border-b border-slate-200">
+            <div className="h-36 border-b border-l border-slate-200 px-3 flex items-end justify-around gap-2.5 bg-slate-50/50 rounded-tr-lg">
               {inactiveTrackers.slice(0, 6).map((v, idx) => {
-                const heightPct = 35 + ((idx * 23) % 55);
+                const heightPct = 38 + ((idx * 23) % 52);
                 return (
-                  <div key={v.vehicleId} className="flex-1 flex flex-col items-center gap-1">
+                  <div
+                    key={v.vehicleId}
+                    className="flex-1 h-full flex flex-col justify-end items-center"
+                    title={v.registrationNumber}
+                  >
                     <div
-                      className="w-full max-w-[22px] rounded-t-md bg-[#e1554e]"
+                      className="w-full max-w-[20px] rounded-t bg-[#e1554e]"
                       style={{ height: `${heightPct}%` }}
-                      title={v.registrationNumber}
                     />
                   </div>
                 );
               })}
             </div>
           )}
+
           <div className="pt-2 flex justify-between text-[11px] text-slate-500">
-            <span>Inactive count: {inactiveTrackers.length}</span>
-            <span>Release unused slots</span>
+            <span>Inactive: {inactiveTrackers.length}</span>
+            <span>Free slots via Trackers</span>
           </div>
         </div>
       </div>

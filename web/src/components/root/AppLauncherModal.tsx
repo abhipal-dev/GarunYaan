@@ -203,16 +203,16 @@ export function AppLauncherModal({
           })}
         </div>
 
-        {/* Bottom Search Input Bar (matching Reference Screenshot 1) */}
+        {/* Bottom Search Input Bar — Flex layout avoids icon-over-text alignment bugs */}
         <div className="px-6 py-4 bg-slate-50 border-t border-slate-200">
-          <div className="max-w-sm mx-auto relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <div className="max-w-sm mx-auto flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white focus-within:border-[#1467e8] shadow-xs">
+            <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Type here to search..."
-              className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 bg-white text-sm text-[#102c4a] outline-none focus:border-[#1467e8]"
+              className="w-full text-sm text-[#102c4a] outline-none bg-transparent placeholder:text-slate-400"
             />
           </div>
         </div>
