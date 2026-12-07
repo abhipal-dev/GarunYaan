@@ -107,19 +107,21 @@ export function BillingLineChart() {
           </div>
 
           {/* Period Totals Summary Strip */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500" style={{ gap: '16px' }}>
             <span>
               Billed:{' '}
               <strong className="gy-ui-num text-[#102c4a]">
                 ₹{totalPeriodBilled.toLocaleString('en-IN')}
               </strong>
             </span>
+            <span className="text-slate-300">|</span>
             <span>
               Paid:{' '}
               <strong className="gy-ui-num text-emerald-700">
                 ₹{totalPeriodPaid.toLocaleString('en-IN')}
               </strong>
             </span>
+            <span className="text-slate-300">|</span>
             <span>
               Outstanding:{' '}
               <strong className="gy-ui-num text-[#EA580C]">
@@ -200,10 +202,13 @@ export function BillingLineChart() {
         </div>
       </div>
 
-      {/* Interactive Smooth Chart Body */}
+      {/* Interactive Smooth Chart Body — explicit 220px height prevents SVG aspect stretching */}
       <div className="flex gap-3 pt-1">
         {/* Left Y-Axis Scale */}
-        <div className="w-12 h-56 flex flex-col justify-between text-right text-[11px] font-medium text-slate-400 select-none">
+        <div
+          style={{ height: '220px' }}
+          className="w-12 flex flex-col justify-between text-right text-[11px] font-medium text-slate-400 select-none shrink-0"
+        >
           {yTicks.map((tick) => (
             <span key={tick}>{tick}</span>
           ))}
@@ -211,7 +216,10 @@ export function BillingLineChart() {
 
         {/* Plot Canvas + X-Axis Labels */}
         <div className="flex-1 flex flex-col min-w-0">
-          <div className="relative h-56 rounded-2xl border border-slate-200/80 bg-gradient-to-b from-[#f8fbff] via-white to-white overflow-hidden">
+          <div
+            style={{ height: '220px' }}
+            className="relative w-full rounded-2xl border border-slate-200/80 bg-gradient-to-b from-[#f8fbff] via-white to-white overflow-hidden"
+          >
             {/* Subtle Dashed Grid Rules */}
             {[25, 50, 75].map((pct) => (
               <div
@@ -225,7 +233,8 @@ export function BillingLineChart() {
             <svg
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
-              className="w-full h-full block pointer-events-none"
+              style={{ width: '100%', height: '220px', display: 'block' }}
+              className="pointer-events-none"
               aria-hidden="true"
             >
               <defs>
