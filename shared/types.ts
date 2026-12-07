@@ -52,3 +52,18 @@ export interface WebSocketLiveEvent {
   vehicle?: VehicleLiveState;
   timestamp: string;
 }
+
+export interface AuthUser {
+  id: string;
+  fullName: string;
+  phone: string;
+  fleetName: string;
+  fleetId: string;
+  role: UserRole;
+  planTier: 'starter' | 'fleet' | 'business';
+}
+
+export interface AuthResponse {
+  token: string;
+  user: AuthUser;
+}
