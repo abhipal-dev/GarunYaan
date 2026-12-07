@@ -219,59 +219,152 @@ export function OverviewSection({
           </div>
         </div>
 
-        {/* Crisp Grouped Billing Columns */}
+        {/* Crisp Billing Line Chart (HTML axes/dots + non-scaling vector lines so it never stretches or overlaps) */}
         <div className="flex gap-3 pt-1">
-          <div className="w-12 flex flex-col justify-between text-right text-[11px] font-medium text-slate-400 pb-6 select-none">
+          <div className="w-12 h-48 flex flex-col justify-between text-right text-[11px] font-medium text-slate-400 select-none">
             {yTicks.map((lbl) => (
               <span key={lbl}>{lbl}</span>
             ))}
           </div>
 
-          <div className="flex-1 flex flex-col">
-            <div className="h-48 border-b border-l border-slate-200 px-2 sm:px-6 flex items-end justify-around gap-2 bg-gradient-to-t from-blue-50/40 to-transparent rounded-tr-xl">
+          <div className="flex-1 flex flex-col min-w-0">
+            <div className="relative h-48 border-b border-l border-slate-200 bg-gradient-to-b from-blue-50/35 to-white rounded-tr-xl overflow-hidden">
+              {/* Subtle Horizontal Grid Lines */}
+              {[25, 50, 75].map((pct) => (
+                <div
+                  key={pct}
+                  className="absolute inset-x-0 border-t border-dashed border-slate-200/80 pointer-events-none"
+                  style={{ bottom: `${pct}%` }}
+                />
+              ))}
+
+              {/* Crisp Non-Scaling SVG Area & Lines */}
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                className="w-full h-full block pointer-events-none"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="billingTotalArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#1467e8" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#1467e8" stopOpacity="0.02" />
+                  </linearGradient>
+                  <linearGradient id="billingPaidArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.16" />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
+                  </linearGradient>
+                </defs>
+
+                {(() => {
+                  const getX = (i: number) =>
+                    series.length === 1 ? 50 : 6 + (i / (series.length - 1)) * 88;
+                  const getY = (val: number) => 96 - Math.min(90, (val / maxBilling) * 86);
+
+                  const totalPts = series.map((r, i) => `${getX(i)},${getY(r.totalInr)}`).join(' ');
+                  const paidPts = series.map((r, i) => `${getX(i)},${getY(r.paidInr)}`).join(' ');
+                  const outPts = series
+                    .map((r, i) => `${getX(i)},${getY(r.outstandingInr)}`)
+                    .join(' ');
+
+                  const firstX = getX(0);
+                  const lastX = getX(series.length - 1);
+                  const totalArea = `M ${firstX},100 L ${totalPts.replace(/ /g, ' L ')} L ${lastX},100 Z`;
+                  const paidArea = `M ${firstX},100 L ${paidPts.replace(/ /g, ' L ')} L ${lastX},100 Z`;
+
+                  return (
+                    <>
+                      <path d={totalArea} fill="url(#billingTotalArea)" />
+                      <path d={paidArea} fill="url(#billingPaidArea)" />
+                      <polyline
+                        fill="none"
+                        stroke="#1467e8"
+                        strokeWidth="2.5"
+                        vectorEffect="non-scaling-stroke"
+                        points={totalPts}
+                      />
+                      <polyline
+                        fill="none"
+                        stroke="#10b981"
+                        strokeWidth="2.5"
+                        vectorEffect="non-scaling-stroke"
+                        points={paidPts}
+                      />
+                      <polyline
+                        fill="none"
+                        stroke="#FF7A00"
+                        strokeWidth="2"
+                        strokeDasharray="5 4"
+                        vectorEffect="non-scaling-stroke"
+                        points={outPts}
+                      />
+                    </>
+                  );
+                })()}
+              </svg>
+
+              {/* Interactive Hover Columns + Crisp Circular HTML Dots */}
               {series.map((row, idx) => {
-                const totalPct = Math.max(10, Math.min(96, Math.round((row.totalInr / maxBilling) * 100)));
-                const paidPct = Math.max(8, Math.min(96, Math.round((row.paidInr / maxBilling) * 100)));
+                const xPct = series.length === 1 ? 50 : 6 + (idx / (series.length - 1)) * 88;
+                const totalBottomPct = Math.min(90, (row.totalInr / maxBilling) * 86) + 4;
+                const paidBottomPct = Math.min(90, (row.paidInr / maxBilling) * 86) + 4;
+                const outBottomPct = Math.min(90, (row.outstandingInr / maxBilling) * 86) + 4;
                 const isSelected = idx === clampedIdx;
 
                 return (
                   <button
                     key={row.label}
                     type="button"
+                    aria-label={`Inspect billing for ${row.label}`}
                     onMouseEnter={() => setSelectedIdx(idx)}
                     onClick={() => setSelectedIdx(idx)}
-                    className={`flex-1 max-w-[84px] h-full flex items-end justify-center gap-1.5 px-1 rounded-t-lg transition-colors cursor-pointer ${
-                      isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50/80'
-                    }`}
+                    className="absolute inset-y-0 -translate-x-1/2 w-12 flex items-center justify-center cursor-pointer"
+                    style={{ left: `${xPct}%` }}
                   >
-                    <div
-                      className="w-4 sm:w-5 rounded-t bg-[#1467e8] transition-all duration-300"
-                      style={{ height: `${totalPct}%` }}
-                      title={`Total: ₹${row.totalInr}`}
+                    {isSelected && (
+                      <span className="absolute inset-y-0 w-px bg-slate-300/90 pointer-events-none" />
+                    )}
+                    <span
+                      className={`absolute rounded-full border-2 border-white shadow-xs transition-transform ${
+                        isSelected ? 'w-3.5 h-3.5 scale-110 bg-[#1467e8]' : 'w-2.5 h-2.5 bg-[#1467e8]'
+                      }`}
+                      style={{ bottom: `calc(${totalBottomPct}% - 5px)` }}
                     />
-                    <div
-                      className="w-4 sm:w-5 rounded-t bg-emerald-500 transition-all duration-300"
-                      style={{ height: `${paidPct}%` }}
-                      title={`Paid: ₹${row.paidInr}`}
+                    <span
+                      className={`absolute rounded-full border-2 border-white shadow-xs transition-transform ${
+                        isSelected ? 'w-3 h-3 bg-emerald-500' : 'w-2 h-2 bg-emerald-500'
+                      }`}
+                      style={{ bottom: `calc(${paidBottomPct}% - 4px)` }}
+                    />
+                    <span
+                      className={`absolute rounded-full border border-white transition-transform ${
+                        isSelected ? 'w-2.5 h-2.5 bg-[#FF7A00]' : 'w-2 h-2 bg-[#FF7A00]'
+                      }`}
+                      style={{ bottom: `calc(${outBottomPct}% - 4px)` }}
                     />
                   </button>
                 );
               })}
             </div>
 
-            <div className="px-2 sm:px-6 pt-2 flex justify-around gap-2">
-              {series.map((row, idx) => (
-                <button
-                  key={row.label}
-                  type="button"
-                  onClick={() => setSelectedIdx(idx)}
-                  className={`flex-1 max-w-[84px] text-center text-[11px] font-semibold cursor-pointer ${
-                    idx === clampedIdx ? 'text-[#1467e8]' : 'text-slate-500'
-                  }`}
-                >
-                  {row.label}
-                </button>
-              ))}
+            {/* Clean Non-Overlapping HTML Date Labels */}
+            <div className="relative h-6 mt-1.5">
+              {series.map((row, idx) => {
+                const xPct = series.length === 1 ? 50 : 6 + (idx / (series.length - 1)) * 88;
+                return (
+                  <button
+                    key={row.label}
+                    type="button"
+                    onClick={() => setSelectedIdx(idx)}
+                    style={{ left: `${xPct}%` }}
+                    className={`absolute -translate-x-1/2 text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                      idx === clampedIdx ? 'text-[#1467e8]' : 'text-slate-500'
+                    }`}
+                  >
+                    {row.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
