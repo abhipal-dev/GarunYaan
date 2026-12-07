@@ -150,7 +150,8 @@ export function AppLauncherModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-md flex items-center justify-center p-4"
+      style={{ zIndex: 9999 }}
+      className="gy-ui-shell fixed inset-0 bg-slate-950/45 backdrop-blur-md flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}

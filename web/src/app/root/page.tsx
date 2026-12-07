@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import {
   ChevronDown,
   LayoutGrid,
-  User,
   LogOut,
   MapPin,
   ShieldCheck,
@@ -39,7 +38,7 @@ export default function RootDashboardPage() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [ready, setReady] = useState(false);
 
-  // Active component view (default landing page: overview)
+  // Active section (default landing page: overview)
   const [section, setSection] = useState<ConsoleSection>('overview');
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [quickDropdownOpen, setQuickDropdownOpen] = useState(false);
@@ -136,7 +135,7 @@ export default function RootDashboardPage() {
 
   if (!ready) {
     return (
-      <div className="min-h-screen bg-[#f2f5f9] flex items-center justify-center text-sm text-slate-600">
+      <div className="gy-ui-shell min-h-screen bg-[#f2f5f9] flex items-center justify-center text-sm text-slate-600">
         Loading Root Console...
       </div>
     );
@@ -144,7 +143,7 @@ export default function RootDashboardPage() {
 
   if (!currentUser || currentUser.role !== 'root') {
     return (
-      <div className="min-h-screen bg-[#f2f5f9] flex flex-col items-center justify-center p-6">
+      <div className="gy-ui-shell min-h-screen bg-[#f2f5f9] flex flex-col items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-7 shadow-sm text-center space-y-5">
           <div className="mx-auto w-12 h-12 rounded-xl bg-blue-50 text-[#1467e8] flex items-center justify-center">
             <ShieldCheck className="w-6 h-6" />
@@ -179,32 +178,45 @@ export default function RootDashboardPage() {
     );
   }
 
+  const initials = currentUser.fullName
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
     <div
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#eff3f8] text-[#102c4a] flex flex-col"
+      className="gy-ui-shell min-h-screen bg-[#eff3f8] text-[#102c4a] flex flex-col"
     >
-      {/* Top Navbar (Clean Navy + Quick Dropdown + Launcher Grid + Profile Menu) */}
+      {/* Clean Modern SaaS App Bar */}
       <header className="sticky top-0 z-30 bg-[#061a31] text-white border-b border-white/10 shadow-sm">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5">
-            <Link href="/">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* Left: Brand + Divider + Clean Module Dropdown + Inline Desktop Quick Switch */}
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <Link href="/" className="shrink-0">
               <BrandLogo dark />
             </Link>
 
-            {/* Quick Section Dropdown */}
-            <div ref={dropdownRef} className="relative">
+            <span className="hidden sm:block h-6 w-px bg-white/15" />
+
+            {/* Dropdown Selector */}
+            <div ref={dropdownRef} className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setQuickDropdownOpen((o) => !o)}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white whitespace-nowrap transition-colors cursor-pointer"
               >
                 <span>{sectionLabels[section]}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
               </button>
 
               {quickDropdownOpen && (
-                <div className="absolute left-0 mt-2 w-56 rounded-xl bg-white text-[#102c4a] shadow-xl border border-slate-200 py-1.5 z-50 text-xs font-semibold">
+                <div
+                  style={{ zIndex: 80 }}
+                  className="absolute left-0 mt-2 w-60 rounded-xl bg-white text-[#102c4a] shadow-2xl border border-slate-200 py-1.5 text-xs font-semibold whitespace-nowrap"
+                >
                   {(['overview', 'users', 'trackers', 'languages'] as ConsoleSection[]).map((id) => (
                     <button
                       key={id}
@@ -214,7 +226,7 @@ export default function RootDashboardPage() {
                         setQuickDropdownOpen(false);
                         setBanner(null);
                       }}
-                      className={`w-full text-left px-3.5 py-2 transition-colors cursor-pointer ${
+                      className={`w-full text-left px-4 py-2.5 transition-colors cursor-pointer ${
                         section === id ? 'bg-blue-50 text-[#1467e8]' : 'hover:bg-slate-50'
                       }`}
                     >
@@ -226,15 +238,11 @@ export default function RootDashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 text-xs font-semibold">
-            {/* Root Role Pill */}
-            <span className="hidden sm:inline-block px-2.5 py-1 rounded bg-white/15 border border-white/15 font-mono text-[11px] text-sky-200">
-              {currentUser.username}
-            </span>
-
-            {/* Language Selector */}
-            <div className="hidden sm:flex items-center gap-1 bg-white/10 border border-white/15 rounded-lg px-2 py-1">
-              <Globe className="w-3.5 h-3.5 text-sky-300" />
+          {/* Right: Language Selector, 9-Dot Launcher Button, Crisp Account Menu */}
+          <div className="flex items-center gap-2.5 text-xs font-semibold shrink-0">
+            {/* Language Dropdown */}
+            <div className="flex items-center gap-1.5 bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl px-2.5 py-1.5">
+              <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" />
               <select
                 aria-label="Language"
                 value={lang}
@@ -247,47 +255,58 @@ export default function RootDashboardPage() {
               </select>
             </div>
 
-            {/* 9-Dot App Launcher Trigger (Matching Reference Screenshot 1) */}
+            {/* 9-Dot Module Launcher Button */}
             <button
               type="button"
               aria-label="Open module launcher"
-              title="Open all modules"
               onClick={() => setLauncherOpen(true)}
-              className="p-2 rounded-lg bg-white/10 hover:bg-[#1467e8] text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-[#1467e8] border border-white/15 text-white whitespace-nowrap transition-colors cursor-pointer"
             >
               <LayoutGrid className="w-4 h-4" />
+              <span className="hidden md:inline">Modules</span>
             </button>
 
-            {/* Profile Avatar Menu */}
+            {/* Profile Pill & Properly Sized Popover */}
             <div ref={profileRef} className="relative">
               <button
                 type="button"
                 aria-label="Account menu"
                 onClick={() => setProfileOpen((o) => !o)}
-                className="w-8 h-8 rounded-full bg-gradient-to-br from-[#FF7A00] to-[#EA580C] text-white flex items-center justify-center shadow cursor-pointer"
+                className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white transition-colors cursor-pointer"
               >
-                <User className="w-4 h-4" />
+                <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FF7A00] to-[#EA580C] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                  {initials || 'GY'}
+                </span>
+                <span className="hidden md:inline text-xs font-semibold whitespace-nowrap">
+                  {currentUser.username}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 mt-2 w-52 rounded-xl bg-white text-[#102c4a] shadow-xl border border-slate-200 p-2 text-xs z-50 space-y-1">
-                  <div className="px-2.5 py-2 border-b border-slate-100">
-                    <div className="font-bold">{currentUser.fullName}</div>
-                    <div className="text-slate-500">@{currentUser.username} · {currentUser.country}</div>
+                <div
+                  style={{ zIndex: 80, minWidth: '230px' }}
+                  className="absolute right-0 mt-2 w-60 rounded-2xl bg-white text-[#102c4a] shadow-2xl border border-slate-200 p-2 text-xs whitespace-nowrap space-y-1"
+                >
+                  <div className="px-3 py-2.5 border-b border-slate-100">
+                    <div className="font-bold text-sm text-[#102c4a]">{currentUser.fullName}</div>
+                    <div className="text-slate-500 mt-0.5">
+                      @{currentUser.username} · {currentUser.country} ({currentUser.role})
+                    </div>
                   </div>
                   <Link
                     href="/fleet"
-                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-slate-50 font-semibold"
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 font-semibold text-[#102c4a]"
                   >
-                    <MapPin className="w-3.5 h-3.5 text-[#FF7A00]" />
+                    <MapPin className="w-4 h-4 text-[#FF7A00] shrink-0" />
                     <span>{t('LIVE_MAP', 'Live Map')}</span>
                   </Link>
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-rose-50 text-rose-700 font-semibold cursor-pointer"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-700 font-semibold cursor-pointer text-left"
                   >
-                    <LogOut className="w-3.5 h-3.5" />
+                    <LogOut className="w-4 h-4 shrink-0" />
                     <span>{t('LOGOUT', 'Sign Out')}</span>
                   </button>
                 </div>
@@ -296,19 +315,6 @@ export default function RootDashboardPage() {
           </div>
         </div>
       </header>
-
-      {/* Blurred App Launcher Modal */}
-      <AppLauncherModal
-        open={launcherOpen}
-        activeSection={section}
-        onClose={() => setLauncherOpen(false)}
-        onSelectSection={(next) => {
-          setSection(next);
-          setBanner(null);
-        }}
-        onOpenExternal={(href) => router.push(href)}
-        t={t}
-      />
 
       {/* Main Content */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4">
@@ -367,6 +373,19 @@ export default function RootDashboardPage() {
           />
         )}
       </main>
+
+      {/* Placed AFTER <main> with zIndex 9999 so background content never overlaps */}
+      <AppLauncherModal
+        open={launcherOpen}
+        activeSection={section}
+        onClose={() => setLauncherOpen(false)}
+        onSelectSection={(next) => {
+          setSection(next);
+          setBanner(null);
+        }}
+        onOpenExternal={(href) => router.push(href)}
+        t={t}
+      />
     </div>
   );
 }

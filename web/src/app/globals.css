@@ -23,6 +23,22 @@ h1, h2, h3, h4, h5, h6, .font-display {
   letter-spacing: -0.02em;
 }
 
+/* Crisp SaaS UI typography for Console (/root, /admin, /fleet, /login) */
+.gy-ui-shell {
+  font-family: 'Inter Variable', 'Roboto', system-ui, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.gy-ui-shell h1,
+.gy-ui-shell h2,
+.gy-ui-shell h3,
+.gy-ui-shell .font-display,
+.gy-ui-num {
+  font-family: 'Plus Jakarta Sans Variable', 'Inter Variable', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
 /* TrackingHAWK-matched atmospheric section backgrounds */
 .gy-hero-bg {
   position: relative;
