@@ -5,17 +5,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ChevronDown,
-  LayoutDashboard,
-  Users,
-  Truck,
-  Languages,
-  MapPin,
+  LayoutGrid,
+  User,
   LogOut,
+  MapPin,
   ShieldCheck,
-  Check,
   Globe,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { AppLauncherModal } from '@/components/root/AppLauncherModal';
 import { OverviewSection, type ConsoleSection } from '@/components/root/OverviewSection';
 import { UserManagementSection } from '@/components/root/UserManagementSection';
 import { TrackersManagementSection } from '@/components/root/TrackersManagementSection';
@@ -41,15 +39,17 @@ export default function RootDashboardPage() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [ready, setReady] = useState(false);
 
-  // Active component selected from the dropdown menu (default: overview)
+  // Active component view (default landing page: overview)
   const [section, setSection] = useState<ConsoleSection>('overview');
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [launcherOpen, setLauncherOpen] = useState(false);
+  const [quickDropdownOpen, setQuickDropdownOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
-  // Live language preview (English, Arabic, Hindi) loaded from server
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
+
   const [lang, setLang] = useState<SupportedLanguage>('en');
   const [translations, setTranslations] = useState<TranslationEntry[]>([]);
-
   const [data, setData] = useState<RootOverviewData>({
     admins: [],
     fleets: [],
@@ -61,12 +61,12 @@ export default function RootDashboardPage() {
     setBanner({ text, isError });
   };
 
-  // Helper to resolve static key like "SAVE" -> "Save" / "حفظ" / "सहेजें"
+  // Resolve static key (e.g. SAVE -> Save / حفظ / सहेजें)
   const t = useCallback(
     (key: string, fallback: string) => {
-      const found = translations.find((item) => item.key === key);
-      if (!found) return fallback;
-      return found[lang] || found.en || fallback;
+      const entry = translations.find((item) => item.key === key);
+      if (!entry) return fallback;
+      return entry[lang] || entry.en || fallback;
     },
     [translations, lang]
   );
@@ -109,15 +109,17 @@ export default function RootDashboardPage() {
     loadConsoleData();
   }, [loadConsoleData]);
 
-  // Close dropdown menu when clicking outside
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
+    const handleOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setQuickDropdownOpen(false);
+      }
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
   const handleLogout = () => {
@@ -125,44 +127,16 @@ export default function RootDashboardPage() {
     router.push('/login');
   };
 
-  const menuItems: {
-    id: ConsoleSection;
-    label: string;
-    desc: string;
-    Icon: React.ComponentType<{ className?: string }>;
-  }[] = [
-    {
-      id: 'overview',
-      label: t('OVERVIEW', 'Overview'),
-      desc: 'Platform totals & hierarchy',
-      Icon: LayoutDashboard,
-    },
-    {
-      id: 'users',
-      label: t('USER_MANAGEMENT', 'User Management'),
-      desc: 'Admins, fleets & license quotas',
-      Icon: Users,
-    },
-    {
-      id: 'trackers',
-      label: t('TRACKERS_MANAGEMENT', 'Trackers Management'),
-      desc: 'Vehicles, drivers & pairing codes',
-      Icon: Truck,
-    },
-    {
-      id: 'languages',
-      label: t('LANGUAGE_EDITOR', 'Language Editor'),
-      desc: 'English, Arabic & Hindi static keys',
-      Icon: Languages,
-    },
-  ];
-
-  const activeItem = menuItems.find((m) => m.id === section) ?? menuItems[0];
-  const ActiveIcon = activeItem.Icon;
+  const sectionLabels: Record<ConsoleSection, string> = {
+    overview: t('OVERVIEW', 'Overview'),
+    users: t('USER_MANAGEMENT', 'User Management'),
+    trackers: t('TRACKERS_MANAGEMENT', 'Trackers Management'),
+    languages: t('LANGUAGE_EDITOR', 'Language Editor'),
+  };
 
   if (!ready) {
     return (
-      <div className="min-h-screen bg-[#f4f8fd] flex items-center justify-center text-sm text-slate-600">
+      <div className="min-h-screen bg-[#f2f5f9] flex items-center justify-center text-sm text-slate-600">
         Loading Root Console...
       </div>
     );
@@ -170,7 +144,7 @@ export default function RootDashboardPage() {
 
   if (!currentUser || currentUser.role !== 'root') {
     return (
-      <div className="min-h-screen bg-[#f4f8fd] flex flex-col items-center justify-center p-6">
+      <div className="min-h-screen bg-[#f2f5f9] flex flex-col items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-7 shadow-sm text-center space-y-5">
           <div className="mx-auto w-12 h-12 rounded-xl bg-blue-50 text-[#1467e8] flex items-center justify-center">
             <ShieldCheck className="w-6 h-6" />
@@ -179,8 +153,8 @@ export default function RootDashboardPage() {
             <h1 className="font-display text-2xl font-bold text-[#102c4a]">Root Access Required</h1>
             <p className="text-sm text-slate-600">
               {currentUser
-                ? `Signed in as @${currentUser.username} (${currentUser.role}). Sign in as Root to access the console.`
-                : 'Sign in with your Root username to open Overview, User Management, Trackers, and Language Editor.'}
+                ? `Signed in as @${currentUser.username} (${currentUser.role}). Switch to Root to open this console.`
+                : 'Log in with your Root username to open Overview, User Management, Trackers, and Language Editor.'}
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
@@ -208,123 +182,136 @@ export default function RootDashboardPage() {
   return (
     <div
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-[#f4f8fd] text-[#102c4a] flex flex-col"
+      className="min-h-screen bg-[#eff3f8] text-[#102c4a] flex flex-col"
     >
-      {/* Top Navbar with Component Dropdown Menu */}
-      <header className="sticky top-0 z-30 bg-[#061a31] text-white border-b border-white/10">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-4">
+      {/* Top Navbar (Clean Navy + Quick Dropdown + Launcher Grid + Profile Menu) */}
+      <header className="sticky top-0 z-30 bg-[#061a31] text-white border-b border-white/10 shadow-sm">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
             <Link href="/">
               <BrandLogo dark />
             </Link>
 
-            {/* Interactive Component Switcher Dropdown */}
-            <div ref={menuRef} className="relative">
+            {/* Quick Section Dropdown */}
+            <div ref={dropdownRef} className="relative">
               <button
                 type="button"
-                onClick={() => setMenuOpen((open) => !open)}
-                className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
+                onClick={() => setQuickDropdownOpen((o) => !o)}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white cursor-pointer"
               >
-                <ActiveIcon className="w-4 h-4 text-[#FF9E44]" />
-                <span>{activeItem.label}</span>
-                <ChevronDown
-                  className={`w-4 h-4 text-slate-300 transition-transform ${menuOpen ? 'rotate-180' : ''}`}
-                />
+                <span>{sectionLabels[section]}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
               </button>
 
-              {menuOpen && (
-                <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-white text-[#102c4a] shadow-2xl border border-slate-200 p-2 space-y-1 z-50">
-                  {menuItems.map((item) => {
-                    const Icon = item.Icon;
-                    const selected = item.id === section;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setSection(item.id);
-                          setMenuOpen(false);
-                          setBanner(null);
-                        }}
-                        className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-blue-50 text-[#1467e8]'
-                            : 'hover:bg-slate-50 text-[#102c4a]'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <Icon
-                            className={`w-4 h-4 mt-0.5 shrink-0 ${
-                              selected ? 'text-[#1467e8]' : 'text-slate-500'
-                            }`}
-                          />
-                          <div>
-                            <div className="text-sm font-bold leading-tight">{item.label}</div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
-                          </div>
-                        </div>
-                        {selected && <Check className="w-4 h-4 text-[#1467e8] shrink-0" />}
-                      </button>
-                    );
-                  })}
+              {quickDropdownOpen && (
+                <div className="absolute left-0 mt-2 w-56 rounded-xl bg-white text-[#102c4a] shadow-xl border border-slate-200 py-1.5 z-50 text-xs font-semibold">
+                  {(['overview', 'users', 'trackers', 'languages'] as ConsoleSection[]).map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setSection(id);
+                        setQuickDropdownOpen(false);
+                        setBanner(null);
+                      }}
+                      className={`w-full text-left px-3.5 py-2 transition-colors cursor-pointer ${
+                        section === id ? 'bg-blue-50 text-[#1467e8]' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      {sectionLabels[id]}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 text-xs font-semibold">
-            {/* Live Language Switcher (English, Arabic, Hindi) */}
+            {/* Root Role Pill */}
+            <span className="hidden sm:inline-block px-2.5 py-1 rounded bg-white/15 border border-white/15 font-mono text-[11px] text-sky-200">
+              {currentUser.username}
+            </span>
+
+            {/* Language Selector */}
             <div className="hidden sm:flex items-center gap-1 bg-white/10 border border-white/15 rounded-lg px-2 py-1">
               <Globe className="w-3.5 h-3.5 text-sky-300" />
               <select
-                aria-label="Preview Language"
+                aria-label="Language"
                 value={lang}
                 onChange={(e) => setLang(e.target.value as SupportedLanguage)}
                 className="bg-transparent text-white text-xs font-semibold outline-none cursor-pointer"
               >
                 <option value="en" className="text-[#102c4a]">English</option>
-                <option value="ar" className="text-[#102c4a]">العربية (Arabic)</option>
-                <option value="hi" className="text-[#102c4a]">हिन्दी (Hindi)</option>
+                <option value="ar" className="text-[#102c4a]">العربية</option>
+                <option value="hi" className="text-[#102c4a]">हिन्दी</option>
               </select>
             </div>
 
-            <Link
-              href="/fleet"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[#FF9E44]" />
-              <span className="hidden md:inline">{t('LIVE_MAP', 'Live Map')}</span>
-            </Link>
-
+            {/* 9-Dot App Launcher Trigger (Matching Reference Screenshot 1) */}
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/20 text-slate-200 hover:bg-white/10 cursor-pointer"
+              aria-label="Open module launcher"
+              title="Open all modules"
+              onClick={() => setLauncherOpen(true)}
+              className="p-2 rounded-lg bg-white/10 hover:bg-[#1467e8] text-white transition-colors cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t('LOGOUT', 'Sign Out')}</span>
+              <LayoutGrid className="w-4 h-4" />
             </button>
+
+            {/* Profile Avatar Menu */}
+            <div ref={profileRef} className="relative">
+              <button
+                type="button"
+                aria-label="Account menu"
+                onClick={() => setProfileOpen((o) => !o)}
+                className="w-8 h-8 rounded-full bg-gradient-to-br from-[#FF7A00] to-[#EA580C] text-white flex items-center justify-center shadow cursor-pointer"
+              >
+                <User className="w-4 h-4" />
+              </button>
+
+              {profileOpen && (
+                <div className="absolute right-0 mt-2 w-52 rounded-xl bg-white text-[#102c4a] shadow-xl border border-slate-200 p-2 text-xs z-50 space-y-1">
+                  <div className="px-2.5 py-2 border-b border-slate-100">
+                    <div className="font-bold">{currentUser.fullName}</div>
+                    <div className="text-slate-500">@{currentUser.username} · {currentUser.country}</div>
+                  </div>
+                  <Link
+                    href="/fleet"
+                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-slate-50 font-semibold"
+                  >
+                    <MapPin className="w-3.5 h-3.5 text-[#FF7A00]" />
+                    <span>{t('LIVE_MAP', 'Live Map')}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-rose-50 text-rose-700 font-semibold cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>{t('LOGOUT', 'Sign Out')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
 
-      {/* Main Active Section */}
-      <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-8 py-7 space-y-5">
-        {/* Page Heading */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#102c4a]">
-              {activeItem.label}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500">{activeItem.desc}</p>
-          </div>
+      {/* Blurred App Launcher Modal */}
+      <AppLauncherModal
+        open={launcherOpen}
+        activeSection={section}
+        onClose={() => setLauncherOpen(false)}
+        onSelectSection={(next) => {
+          setSection(next);
+          setBanner(null);
+        }}
+        onOpenExternal={(href) => router.push(href)}
+        t={t}
+      />
 
-          <div className="text-xs text-slate-500">
-            Signed in as <strong className="text-[#102c4a]">@{currentUser.username}</strong>
-          </div>
-        </div>
-
-        {/* Status Message */}
+      {/* Main Content */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4">
         {banner && (
           <div
             className={`p-3.5 rounded-xl border text-xs sm:text-sm font-medium ${
@@ -337,7 +324,6 @@ export default function RootDashboardPage() {
           </div>
         )}
 
-        {/* Selected Component */}
         {section === 'overview' && (
           <OverviewSection
             admins={data.admins}
