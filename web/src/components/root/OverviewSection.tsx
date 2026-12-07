@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import type { AuthUser, LicensedVehicle, TranslationEntry } from '@shared/types';
+import { BillingLineChart } from './BillingLineChart';
 
 export type ConsoleSection = 'overview' | 'users' | 'trackers' | 'languages';
 
@@ -14,31 +15,12 @@ interface OverviewSectionProps {
   t: (key: string, fallback: string) => string;
 }
 
-const BILLING_7D = [
-  { label: '01 Dec', totalInr: 6200, paidInr: 4900, outstandingInr: 1300 },
-  { label: '02 Dec', totalInr: 7400, paidInr: 5800, outstandingInr: 1600 },
-  { label: '03 Dec', totalInr: 8100, paidInr: 6500, outstandingInr: 1600 },
-  { label: '04 Dec', totalInr: 9800, paidInr: 8100, outstandingInr: 1700 },
-  { label: '05 Dec', totalInr: 8900, paidInr: 7200, outstandingInr: 1700 },
-  { label: '06 Dec', totalInr: 11200, paidInr: 9400, outstandingInr: 1800 },
-  { label: '07 Dec', totalInr: 12400, paidInr: 10300, outstandingInr: 2100 },
-];
-
-const BILLING_MONTHLY = [
-  { label: 'Sep 2026', totalInr: 24500, paidInr: 22100, outstandingInr: 2400 },
-  { label: 'Oct 2026', totalInr: 31200, paidInr: 28900, outstandingInr: 2300 },
-  { label: 'Nov 2026', totalInr: 36800, paidInr: 34200, outstandingInr: 2600 },
-  { label: 'Dec 2026', totalInr: 42400, paidInr: 38900, outstandingInr: 3500 },
-];
-
 export function OverviewSection({
   admins,
   fleets,
   vehicles,
   onNavigate,
 }: OverviewSectionProps) {
-  const [range, setRange] = useState<'7d' | 'monthly'>('7d');
-  const [selectedIdx, setSelectedIdx] = useState<number>(6);
   const [billingScope, setBillingScope] = useState<'Monthly' | 'Lifetime'>('Monthly');
 
   const allAccounts = [...admins, ...fleets];
@@ -52,15 +34,6 @@ export function OverviewSection({
   const fleetLicensedTotal = fleets.reduce((sum, f) => sum + f.license.maxVehicles, 0);
   const estPaidInr = activeTrackers.length * 149;
   const estOutstandingInr = Math.max(0, fleetLicensedTotal - activeTrackers.length) * 149;
-
-  const series = range === '7d' ? BILLING_7D : BILLING_MONTHLY;
-  const clampedIdx = Math.min(selectedIdx, series.length - 1);
-  const activeBilling = series[clampedIdx];
-  const maxBilling = range === '7d' ? 14000 : 48000;
-  const yTicks =
-    range === '7d'
-      ? ['₹14k', '₹10.5k', '₹7k', '₹3.5k', '₹0']
-      : ['₹48k', '₹36k', '₹24k', '₹12k', '₹0'];
 
   return (
     <div className="space-y-5">
@@ -156,219 +129,8 @@ export function OverviewSection({
         </div>
       </div>
 
-      {/* Row 2: Billing-Only Payment Graph (matching Screenshot 2 structure) */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <h2 className="font-display font-bold text-base text-[#102c4a]">
-              Payment &amp; Billing Graph (INR ₹)
-            </h2>
-            <div className="flex flex-wrap items-center gap-4 text-xs">
-              <span className="px-2 py-0.5 rounded bg-slate-100 font-bold text-[#102c4a]">
-                {activeBilling.label}
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-600">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#1467e8]" />
-                Total Billed:{' '}
-                <strong className="gy-ui-num text-[#102c4a]">
-                  ₹{activeBilling.totalInr.toLocaleString('en-IN')}
-                </strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-600">
-                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" />
-                Paid:{' '}
-                <strong className="gy-ui-num text-emerald-700">
-                  ₹{activeBilling.paidInr.toLocaleString('en-IN')}
-                </strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-600">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#FF7A00]" />
-                Outstanding:{' '}
-                <strong className="gy-ui-num text-[#EA580C]">
-                  ₹{activeBilling.outstandingInr.toLocaleString('en-IN')}
-                </strong>
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold self-start sm:self-auto">
-            <button
-              type="button"
-              onClick={() => {
-                setRange('7d');
-                setSelectedIdx(6);
-              }}
-              className={`px-3 py-1 rounded-lg cursor-pointer transition-colors ${
-                range === '7d' ? 'bg-white text-[#102c4a] shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              01-12-2026 To 07-12-2026
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRange('monthly');
-                setSelectedIdx(3);
-              }}
-              className={`px-3 py-1 rounded-lg cursor-pointer transition-colors ${
-                range === 'monthly' ? 'bg-white text-[#102c4a] shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              Monthly
-            </button>
-          </div>
-        </div>
-
-        {/* Crisp Billing Line Chart (HTML axes/dots + non-scaling vector lines so it never stretches or overlaps) */}
-        <div className="flex gap-3 pt-1">
-          <div className="w-12 h-48 flex flex-col justify-between text-right text-[11px] font-medium text-slate-400 select-none">
-            {yTicks.map((lbl) => (
-              <span key={lbl}>{lbl}</span>
-            ))}
-          </div>
-
-          <div className="flex-1 flex flex-col min-w-0">
-            <div className="relative h-48 border-b border-l border-slate-200 bg-gradient-to-b from-blue-50/35 to-white rounded-tr-xl overflow-hidden">
-              {/* Subtle Horizontal Grid Lines */}
-              {[25, 50, 75].map((pct) => (
-                <div
-                  key={pct}
-                  className="absolute inset-x-0 border-t border-dashed border-slate-200/80 pointer-events-none"
-                  style={{ bottom: `${pct}%` }}
-                />
-              ))}
-
-              {/* Crisp Non-Scaling SVG Area & Lines */}
-              <svg
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-                className="w-full h-full block pointer-events-none"
-                aria-hidden="true"
-              >
-                <defs>
-                  <linearGradient id="billingTotalArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#1467e8" stopOpacity="0.22" />
-                    <stop offset="100%" stopColor="#1467e8" stopOpacity="0.02" />
-                  </linearGradient>
-                  <linearGradient id="billingPaidArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.16" />
-                    <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
-                  </linearGradient>
-                </defs>
-
-                {(() => {
-                  const getX = (i: number) =>
-                    series.length === 1 ? 50 : 6 + (i / (series.length - 1)) * 88;
-                  const getY = (val: number) => 96 - Math.min(90, (val / maxBilling) * 86);
-
-                  const totalPts = series.map((r, i) => `${getX(i)},${getY(r.totalInr)}`).join(' ');
-                  const paidPts = series.map((r, i) => `${getX(i)},${getY(r.paidInr)}`).join(' ');
-                  const outPts = series
-                    .map((r, i) => `${getX(i)},${getY(r.outstandingInr)}`)
-                    .join(' ');
-
-                  const firstX = getX(0);
-                  const lastX = getX(series.length - 1);
-                  const totalArea = `M ${firstX},100 L ${totalPts.replace(/ /g, ' L ')} L ${lastX},100 Z`;
-                  const paidArea = `M ${firstX},100 L ${paidPts.replace(/ /g, ' L ')} L ${lastX},100 Z`;
-
-                  return (
-                    <>
-                      <path d={totalArea} fill="url(#billingTotalArea)" />
-                      <path d={paidArea} fill="url(#billingPaidArea)" />
-                      <polyline
-                        fill="none"
-                        stroke="#1467e8"
-                        strokeWidth="2.5"
-                        vectorEffect="non-scaling-stroke"
-                        points={totalPts}
-                      />
-                      <polyline
-                        fill="none"
-                        stroke="#10b981"
-                        strokeWidth="2.5"
-                        vectorEffect="non-scaling-stroke"
-                        points={paidPts}
-                      />
-                      <polyline
-                        fill="none"
-                        stroke="#FF7A00"
-                        strokeWidth="2"
-                        strokeDasharray="5 4"
-                        vectorEffect="non-scaling-stroke"
-                        points={outPts}
-                      />
-                    </>
-                  );
-                })()}
-              </svg>
-
-              {/* Interactive Hover Columns + Crisp Circular HTML Dots */}
-              {series.map((row, idx) => {
-                const xPct = series.length === 1 ? 50 : 6 + (idx / (series.length - 1)) * 88;
-                const totalBottomPct = Math.min(90, (row.totalInr / maxBilling) * 86) + 4;
-                const paidBottomPct = Math.min(90, (row.paidInr / maxBilling) * 86) + 4;
-                const outBottomPct = Math.min(90, (row.outstandingInr / maxBilling) * 86) + 4;
-                const isSelected = idx === clampedIdx;
-
-                return (
-                  <button
-                    key={row.label}
-                    type="button"
-                    aria-label={`Inspect billing for ${row.label}`}
-                    onMouseEnter={() => setSelectedIdx(idx)}
-                    onClick={() => setSelectedIdx(idx)}
-                    className="absolute inset-y-0 -translate-x-1/2 w-12 flex items-center justify-center cursor-pointer"
-                    style={{ left: `${xPct}%` }}
-                  >
-                    {isSelected && (
-                      <span className="absolute inset-y-0 w-px bg-slate-300/90 pointer-events-none" />
-                    )}
-                    <span
-                      className={`absolute rounded-full border-2 border-white shadow-xs transition-transform ${
-                        isSelected ? 'w-3.5 h-3.5 scale-110 bg-[#1467e8]' : 'w-2.5 h-2.5 bg-[#1467e8]'
-                      }`}
-                      style={{ bottom: `calc(${totalBottomPct}% - 5px)` }}
-                    />
-                    <span
-                      className={`absolute rounded-full border-2 border-white shadow-xs transition-transform ${
-                        isSelected ? 'w-3 h-3 bg-emerald-500' : 'w-2 h-2 bg-emerald-500'
-                      }`}
-                      style={{ bottom: `calc(${paidBottomPct}% - 4px)` }}
-                    />
-                    <span
-                      className={`absolute rounded-full border border-white transition-transform ${
-                        isSelected ? 'w-2.5 h-2.5 bg-[#FF7A00]' : 'w-2 h-2 bg-[#FF7A00]'
-                      }`}
-                      style={{ bottom: `calc(${outBottomPct}% - 4px)` }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Clean Non-Overlapping HTML Date Labels */}
-            <div className="relative h-6 mt-1.5">
-              {series.map((row, idx) => {
-                const xPct = series.length === 1 ? 50 : 6 + (idx / (series.length - 1)) * 88;
-                return (
-                  <button
-                    key={row.label}
-                    type="button"
-                    onClick={() => setSelectedIdx(idx)}
-                    style={{ left: `${xPct}%` }}
-                    className={`absolute -translate-x-1/2 text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
-                      idx === clampedIdx ? 'text-[#1467e8]' : 'text-slate-500'
-                    }`}
-                  >
-                    {row.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* Row 2: Billing-Only Smooth Line Chart */}
+      <BillingLineChart />
 
       {/* Row 3: 4 Side-by-Side Bottom Panels (lg:grid-cols-4) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
