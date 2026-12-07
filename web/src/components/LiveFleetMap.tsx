@@ -6,7 +6,7 @@ import type {
   TelemetryPoint,
   VehicleLiveState,
   WebSocketLiveEvent,
-} from '../../../shared/types';
+} from '@shared/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 const WS_URL = API_BASE.replace(/^http/, 'ws') + '/ws/live?fleetId=all';
