@@ -1,2 +1,98 @@
 @import "tailwindcss";
 @import "maplibre-gl/dist/maplibre-gl.css";
+
+@theme inline {
+  --font-sans: 'Roboto', Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Cabin Variable', 'Roboto', Arial, ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: 'Roboto', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: 'Roboto', Arial, sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6, .font-display {
+  font-family: 'Cabin Variable', 'Roboto', Arial, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* TrackingHAWK-matched atmospheric section backgrounds */
+.gy-hero-bg {
+  position: relative;
+  background:
+    radial-gradient(circle at 44% 30%, rgba(20, 103, 232, 0.2), transparent 28%),
+    linear-gradient(135deg, #061a31 0%, #0a2b50 100%);
+}
+
+.gy-hero-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: linear-gradient(90deg, #000, transparent 74%);
+}
+
+.gy-benefits-bg {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #edf5ff 0%, #f8fbff 48%, #eff9f0 100%);
+  isolation: isolate;
+}
+
+.gy-benefits-bg::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  opacity: 0.42;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(24, 90, 159, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(24, 90, 159, 0.06) 1px, transparent 1px);
+  background-size: 38px 38px;
+  mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+}
+
+.gy-control-bg {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    linear-gradient(110deg, rgba(3, 21, 46, 0.96) 0%, rgba(5, 35, 72, 0.92) 55%, rgba(3, 25, 52, 0.87) 100%),
+    url('/images/highway-backdrop.jpg') center / cover no-repeat;
+}
+
+.gy-features-bg {
+  position: relative;
+  overflow: hidden;
+  background: #071a31;
+}
+
+.gy-features-bg::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 8% 5%, rgba(20, 103, 232, 0.25), transparent 27%),
+    radial-gradient(circle at 92% 92%, rgba(100, 189, 69, 0.17), transparent 25%);
+}
+
+.gy-ai-bg {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 90% 15%, rgba(20, 103, 232, 0.12), transparent 28%),
+    linear-gradient(145deg, #f9fbfe, #edf5ff 56%, #f4faef);
+}
