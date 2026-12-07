@@ -1,6 +1,8 @@
 # Dependencies & build outputs
 node_modules/
 .next/
+.next-verify/
+*.tsbuildinfo
 out/
 dist/
 build/
