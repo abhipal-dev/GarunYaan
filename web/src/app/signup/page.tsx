@@ -13,6 +13,7 @@ export default function SignupPage() {
   const router = useRouter();
   const [fullName, setFullName] = useState('');
   const [fleetName, setFleetName] = useState('');
+  const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -24,10 +25,13 @@ export default function SignupPage() {
     setLoading(true);
 
     try {
+      const payload: Record<string, string> = { fullName, fleetName, phone, password };
+      if (username.trim()) payload.username = username.trim();
+
       const res = await fetch(`${API_BASE}/v1/auth/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName, fleetName, phone, password }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -119,6 +123,20 @@ export default function SignupPage() {
                   className="flex-1 px-3 py-2.5 text-sm text-[#0B1633] outline-none bg-white"
                 />
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="username" className="block text-xs font-semibold text-slate-700">
+                Username <span className="text-slate-400 font-normal">(optional, used for login)</span>
+              </label>
+              <input
+                id="username"
+                type="text"
+                placeholder="e.g. sharma_transport"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full px-3 py-2.5 text-sm text-[#0B1633] rounded-lg border border-slate-300 focus:border-[#FF7A00] outline-none bg-white"
+              />
             </div>
 
             <div className="space-y-1.5">

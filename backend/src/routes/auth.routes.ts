@@ -28,7 +28,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(422).send({ error: firstIssue });
     }
 
-    const result = authStore.login(parsed.data.phone, parsed.data.password);
+    const result = authStore.login(parsed.data.identifier, parsed.data.password);
     if (!result.ok) {
       return reply.status(401).send({ error: result.error });
     }

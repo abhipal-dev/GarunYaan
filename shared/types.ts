@@ -1,10 +1,25 @@
 /**
- * Shared telemetry, vehicle, and role types.
+ * Shared telemetry, vehicle, licensing, and role types.
  */
 
 export type UserRole = 'root' | 'admin' | 'fleet' | 'driver' | 'viewer';
 
+export type AccountStatus = 'active' | 'suspended';
+
 export type MotionState = 'stationary' | 'walking' | 'in_vehicle' | 'unknown';
+
+export interface LicenseQuota {
+  /** Maximum fleet/user accounts an Admin can create (0 for standalone fleet users) */
+  maxUsers: number;
+  /** Number of child fleet/user accounts currently created under this Admin */
+  usedUsers: number;
+  /** Total vehicle licenses allotted (Admin: pool limit across all users; Fleet/User: active cap) */
+  maxVehicles: number;
+  /** Vehicles currently registered/licensed (or allotted to child users for an Admin) */
+  usedVehicles: number;
+  /** Optional ISO expiry timestamp */
+  validUntil?: string;
+}
 
 export interface TelemetryPoint {
   clientPointId: string;
@@ -55,15 +70,34 @@ export interface WebSocketLiveEvent {
 
 export interface AuthUser {
   id: string;
+  username: string;
   fullName: string;
   phone: string;
   fleetName: string;
   fleetId: string;
   role: UserRole;
+  parentId?: string;
+  status: AccountStatus;
   planTier: 'starter' | 'fleet' | 'business';
+  license: LicenseQuota;
+  createdAt: string;
 }
 
 export interface AuthResponse {
   token: string;
   user: AuthUser;
+}
+
+export interface LicensedVehicle {
+  vehicleId: string;
+  fleetId: string;
+  fleetName: string;
+  ownerUserId: string;
+  registrationNumber: string;
+  vehicleLabel: string;
+  driverName: string;
+  driverPhone: string;
+  pairingCode: string;
+  status: 'active' | 'inactive';
+  createdAt: string;
 }

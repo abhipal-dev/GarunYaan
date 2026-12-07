@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { registerAuthRoutes } from './routes/auth.routes.js';
+import { registerLicensingRoutes } from './routes/licensing.routes.js';
 import { registerTelemetryRoutes } from './routes/telemetry.routes.js';
 
 const PORT = Number(process.env.PORT || 4000);
@@ -13,6 +14,7 @@ async function bootstrap() {
   await app.register(cors, { origin: true });
   await app.register(websocket);
   await app.register(registerAuthRoutes);
+  await app.register(registerLicensingRoutes);
   await app.register(registerTelemetryRoutes);
 
   await app.listen({ port: PORT, host: HOST });

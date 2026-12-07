@@ -61,6 +61,38 @@ class TelemetryStore {
     });
   }
 
+  registerVehicle(input: {
+    vehicleId: string;
+    fleetId: string;
+    registrationNumber: string;
+    vehicleLabel: string;
+    driverName: string;
+  }): void {
+    if (this.latestVehicles.has(input.vehicleId)) return;
+    this.latestVehicles.set(input.vehicleId, {
+      vehicleId: input.vehicleId,
+      fleetId: input.fleetId,
+      registrationNumber: input.registrationNumber,
+      vehicleLabel: input.vehicleLabel,
+      driverName: input.driverName,
+      lat: 27.1767,
+      lng: 78.0081,
+      speedKmh: 0,
+      heading: 0,
+      batteryPct: 100,
+      isCharging: false,
+      isMock: false,
+      onDuty: false,
+      status: 'offline',
+      lastSeenAt: new Date().toISOString(),
+    });
+  }
+
+  removeVehicle(vehicleId: string): void {
+    this.latestVehicles.delete(vehicleId);
+    this.routeHistory.delete(vehicleId);
+  }
+
   ingestBatch(vehicleId: string, points: TelemetryPoint[]): {
     accepted: number;
     rejected: number;
