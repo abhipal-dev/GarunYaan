@@ -77,13 +77,13 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="identifier" className="block text-xs font-semibold text-slate-700">
-                Mobile Number or Username
+                Username or Mobile Number
               </label>
               <input
                 id="identifier"
                 type="text"
                 required
-                placeholder="e.g. 9870962636 or root / agra_fleet"
+                placeholder="e.g. root, agra_fleet, or saved mobile"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 className="w-full px-3.5 py-2.5 text-sm text-[#102c4a] rounded-xl border border-slate-300 focus:border-[#FF7A00] outline-none bg-white"
@@ -114,20 +114,20 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Local Sandbox Quick-Test Credentials */}
+          {/* Local Role Quick-Test Logins */}
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 space-y-1">
             <div className="font-bold text-[#102c4a] uppercase tracking-wider">Local Role Logins</div>
             <div>
-              <span className="font-semibold">Root:</span> <code className="text-[#1467e8]">root</code> or{' '}
-              <code>9870962636</code> / <code>root1234</code>
+              <span className="font-semibold">Root:</span> <code className="text-[#1467e8]">root</code> /{' '}
+              <code>root1234</code>
             </div>
             <div>
-              <span className="font-semibold">Admin:</span> <code className="text-[#1467e8]">admin_agra</code> or{' '}
-              <code>9870960001</code> / <code>admin1234</code>
+              <span className="font-semibold">Admin:</span> <code className="text-[#1467e8]">admin_agra</code> /{' '}
+              <code>admin1234</code>
             </div>
             <div>
-              <span className="font-semibold">Fleet:</span> <code className="text-[#1467e8]">agra_fleet</code> or{' '}
-              <code>9870960002</code> / <code>demo1234</code>
+              <span className="font-semibold">Fleet:</span> <code className="text-[#1467e8]">agra_fleet</code> /{' '}
+              <code>demo1234</code>
             </div>
           </div>
 

@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { registerAuthRoutes } from './routes/auth.routes.js';
+import { registerI18nRoutes } from './routes/i18n.routes.js';
 import { registerLicensingRoutes } from './routes/licensing.routes.js';
 import { registerTelemetryRoutes } from './routes/telemetry.routes.js';
 
@@ -14,6 +15,7 @@ async function bootstrap() {
   await app.register(cors, { origin: true });
   await app.register(websocket);
   await app.register(registerAuthRoutes);
+  await app.register(registerI18nRoutes);
   await app.register(registerLicensingRoutes);
   await app.register(registerTelemetryRoutes);
 

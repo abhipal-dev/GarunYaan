@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BrandLogo } from '@/components/BrandLogo';
+import { CountryPhoneField } from '@/components/CountryPhoneField';
 import { saveSession } from '@/lib/session';
 import type { AuthResponse } from '@shared/types';
 
@@ -14,6 +15,7 @@ export default function SignupPage() {
   const [fullName, setFullName] = useState('');
   const [fleetName, setFleetName] = useState('');
   const [username, setUsername] = useState('');
+  const [country, setCountry] = useState('IN');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -25,8 +27,14 @@ export default function SignupPage() {
     setLoading(true);
 
     try {
-      const payload: Record<string, string> = { fullName, fleetName, phone, password };
-      if (username.trim()) payload.username = username.trim();
+      const payload: Record<string, string> = {
+        fullName,
+        fleetName,
+        username,
+        country,
+        phone,
+        password,
+      };
 
       const res = await fetch(`${API_BASE}/v1/auth/signup`, {
         method: 'POST',
@@ -51,7 +59,7 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 sm:p-6">
+    <div className="min-h-screen bg-[#f4f8fd] flex flex-col justify-between p-4 sm:p-6">
       <div className="max-w-md w-full mx-auto pt-8 sm:pt-12 space-y-6">
         <div className="text-center">
           <Link href="/">
@@ -59,16 +67,18 @@ export default function SignupPage() {
           </Link>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 shadow-sm space-y-6">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
           <div className="space-y-1">
-            <h1 className="text-xl font-bold text-[#0B1633]">Create your fleet account</h1>
+            <h1 className="font-display text-2xl font-bold text-[#102c4a]">
+              Create your fleet account
+            </h1>
             <p className="text-sm text-slate-600">
-              Includes 1 vehicle free. No GPS hardware required.
+              Includes 1 vehicle license free. Log in with username or saved mobile number.
             </p>
           </div>
 
           {error && (
-            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
               {error}
             </div>
           )}
@@ -85,7 +95,7 @@ export default function SignupPage() {
                 placeholder="e.g. Rajesh Sharma"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#0B1633] rounded-lg border border-slate-300 focus:border-[#FF7A00] outline-none bg-white"
+                className="w-full px-3 py-2.5 text-sm text-[#102c4a] rounded-lg border border-slate-300 focus:border-[#1467e8] outline-none bg-white"
               />
             </div>
 
@@ -100,44 +110,31 @@ export default function SignupPage() {
                 placeholder="e.g. Sharma Transport"
                 value={fleetName}
                 onChange={(e) => setFleetName(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#0B1633] rounded-lg border border-slate-300 focus:border-[#FF7A00] outline-none bg-white"
+                className="w-full px-3 py-2.5 text-sm text-[#102c4a] rounded-lg border border-slate-300 focus:border-[#1467e8] outline-none bg-white"
               />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="phone" className="block text-xs font-semibold text-slate-700">
-                Mobile Number
-              </label>
-              <div className="flex rounded-lg border border-slate-300 overflow-hidden focus-within:border-[#FF7A00]">
-                <span className="px-3 py-2.5 bg-slate-50 border-r border-slate-300 text-sm text-slate-600 font-medium">
-                  +91
-                </span>
-                <input
-                  id="phone"
-                  type="tel"
-                  inputMode="numeric"
-                  required
-                  placeholder="98XXXXXXXX"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="flex-1 px-3 py-2.5 text-sm text-[#0B1633] outline-none bg-white"
-                />
-              </div>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="username" className="block text-xs font-semibold text-slate-700">
-                Username <span className="text-slate-400 font-normal">(optional, used for login)</span>
+                Username
               </label>
               <input
                 id="username"
                 type="text"
+                required
                 placeholder="e.g. sharma_transport"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#0B1633] rounded-lg border border-slate-300 focus:border-[#FF7A00] outline-none bg-white"
+                className="w-full px-3 py-2.5 text-sm text-[#102c4a] rounded-lg border border-slate-300 focus:border-[#1467e8] outline-none bg-white"
               />
             </div>
+
+            <CountryPhoneField
+              country={country}
+              onCountryChange={setCountry}
+              phone={phone}
+              onPhoneChange={setPhone}
+            />
 
             <div className="space-y-1.5">
               <label htmlFor="password" className="block text-xs font-semibold text-slate-700">
@@ -151,14 +148,14 @@ export default function SignupPage() {
                 placeholder="Minimum 6 characters"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#0B1633] rounded-lg border border-slate-300 focus:border-[#FF7A00] outline-none bg-white"
+                className="w-full px-3 py-2.5 text-sm text-[#102c4a] rounded-lg border border-slate-300 focus:border-[#1467e8] outline-none bg-white"
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-lg bg-[#FF7A00] hover:bg-[#EA580C] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-[#FF7A00] hover:bg-[#EA580C] disabled:opacity-60 text-white text-sm font-bold transition-colors cursor-pointer"
             >
               {loading ? 'Creating account...' : 'Start Free Account'}
             </button>

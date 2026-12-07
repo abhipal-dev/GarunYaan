@@ -1,12 +1,5 @@
 import { z } from 'zod';
-
-const indianPhoneSchema = z
-  .string()
-  .trim()
-  .transform((val) => val.replace(/[\s-]/g, '').replace(/^\+91/, ''))
-  .refine((val) => /^[6-9]\d{9}$/.test(val), {
-    message: 'Enter a valid 10-digit Indian mobile number',
-  });
+import { findCountryByCode } from '../../../shared/countries.js';
 
 const usernameSchema = z
   .string()
@@ -14,18 +7,51 @@ const usernameSchema = z
   .toLowerCase()
   .regex(/^[a-z0-9_.]{3,32}$/, 'Username must be 3-32 characters (letters, numbers, _, .)');
 
+const countrySchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .min(2)
+  .max(3)
+  .default('IN');
+
+const optionalIntlPhoneSchema = z
+  .string()
+  .trim()
+  .optional()
+  .default('')
+  .transform((val) => val.replace(/[\s()-]/g, '').replace(/^\+/, ''))
+  .refine((val) => val === '' || /^\d{6,15}$/.test(val), {
+    message: 'Enter a valid 6-15 digit phone number',
+  });
+
+export function normalizePhoneForCountry(rawPhone: string, countryCode: string): {
+  country: string;
+  dialCode: string;
+  phone: string;
+} {
+  const c = findCountryByCode(countryCode);
+  let digits = rawPhone.replace(/[\s()-]/g, '').replace(/^\+/, '');
+  const dialDigits = c.dialCode.replace('+', '');
+  if (digits.startsWith(dialDigits) && digits.length > dialDigits.length + 5) {
+    digits = digits.slice(dialDigits.length);
+  }
+  return { country: c.code, dialCode: c.dialCode, phone: digits };
+}
+
 export const signupSchema = z.object({
   fullName: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
   fleetName: z.string().trim().min(2, 'Fleet or business name is required').max(100),
-  phone: indianPhoneSchema,
   username: usernameSchema.optional(),
+  country: countrySchema,
+  phone: optionalIntlPhoneSchema,
   password: z.string().min(6, 'Password must be at least 6 characters').max(128),
 });
 
 // Accepts { identifier, password } OR legacy { phone, password } OR { username, password }
 export const loginSchema = z
   .object({
-    identifier: z.string().trim().min(2, 'Enter your mobile number or username').optional(),
+    identifier: z.string().trim().min(2, 'Enter your username or mobile number').optional(),
     phone: z.string().trim().optional(),
     username: z.string().trim().optional(),
     password: z.string().min(6, 'Password must be at least 6 characters').max(128),
@@ -35,13 +61,14 @@ export const loginSchema = z
     password: data.password,
   }))
   .refine((data) => data.identifier.length >= 2, {
-    message: 'Enter your registered mobile number or username',
+    message: 'Enter your username or mobile number',
   });
 
 export const createAdminSchema = z.object({
   fullName: z.string().trim().min(2, 'Admin name is required').max(80),
   username: usernameSchema,
-  phone: indianPhoneSchema,
+  country: countrySchema,
+  phone: optionalIntlPhoneSchema,
   companyName: z.string().trim().min(2, 'Organization / region name is required').max(100),
   password: z.string().min(6, 'Password must be at least 6 characters').max(128),
   maxUsers: z.coerce.number().int().min(1, 'Allow at least 1 user').max(10000),
@@ -51,7 +78,8 @@ export const createAdminSchema = z.object({
 export const createFleetUserSchema = z.object({
   fullName: z.string().trim().min(2, 'Owner name is required').max(80),
   username: usernameSchema,
-  phone: indianPhoneSchema,
+  country: countrySchema,
+  phone: optionalIntlPhoneSchema,
   fleetName: z.string().trim().min(2, 'Fleet name is required').max(100),
   password: z.string().min(6, 'Password must be at least 6 characters').max(128),
   maxVehicles: z.coerce.number().int().min(1, 'Allow at least 1 vehicle').max(10000),
@@ -74,6 +102,6 @@ export const createVehicleSchema = z.object({
     .max(20),
   vehicleLabel: z.string().trim().min(2, 'Enter vehicle model or label').max(60),
   driverName: z.string().trim().min(2, 'Enter driver name').max(60),
-  driverPhone: indianPhoneSchema.optional(),
+  driverPhone: optionalIntlPhoneSchema,
   targetFleetId: z.string().trim().optional(),
 });

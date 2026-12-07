@@ -114,6 +114,20 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
     return reply.status(201).send({ vehicle: res.vehicle });
   });
 
+  app.patch<{
+    Params: { vehicleId: string };
+    Body: { status?: 'active' | 'inactive'; vehicleLabel?: string; driverName?: string };
+  }>('/v1/vehicles/:vehicleId', async (request, reply) => {
+    const actor = getAuthenticatedActor(request);
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+
+    const res = authStore.updateVehicle(actor, request.params.vehicleId, request.body || {});
+    if (!res.ok) {
+      return reply.status(res.statusCode).send({ error: res.error });
+    }
+    return reply.status(200).send({ vehicle: res.vehicle });
+  });
+
   app.delete<{ Params: { vehicleId: string } }>('/v1/vehicles/:vehicleId', async (request, reply) => {
     const actor = getAuthenticatedActor(request);
     if (!actor) return reply.status(401).send({ error: 'Unauthorized' });

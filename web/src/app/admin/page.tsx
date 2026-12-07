@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck, Plus, LogOut, MapPin, Truck } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { CountryPhoneField } from '@/components/CountryPhoneField';
 import { clearSession, getStoredToken, getStoredUser } from '@/lib/session';
 import type { AuthUser, LicensedVehicle } from '@shared/types';
 
@@ -26,6 +27,7 @@ export default function AdminDashboardPage() {
 
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
+  const [country, setCountry] = useState('IN');
   const [phone, setPhone] = useState('');
   const [fleetName, setFleetName] = useState('');
   const [password, setPassword] = useState('');
@@ -75,7 +77,15 @@ export default function AdminDashboardPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ fullName, username, phone, fleetName, password, maxVehicles }),
+        body: JSON.stringify({
+          fullName,
+          username,
+          country,
+          phone,
+          fleetName,
+          password,
+          maxVehicles,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -233,22 +243,20 @@ export default function AdminDashboardPage() {
                 placeholder="Fleet / Business Name"
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 outline-none"
               />
-              <div className="grid grid-cols-2 gap-2.5">
-                <input
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Username"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 outline-none"
-                />
-                <input
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Mobile (98XXXXXXXX)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 outline-none"
-                />
-              </div>
+              <input
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Username (e.g. city_logistics)"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 outline-none"
+              />
+              <CountryPhoneField
+                compact
+                country={country}
+                onCountryChange={setCountry}
+                phone={phone}
+                onPhoneChange={setPhone}
+              />
               <input
                 type="password"
                 required
@@ -298,8 +306,9 @@ export default function AdminDashboardPage() {
                   <div>
                     <div className="font-bold text-[#102c4a]">{f.fleetName}</div>
                     <div className="text-xs text-slate-600">
-                      {f.fullName} · <span className="font-mono text-[#1467e8]">@{f.username}</span> · +91{' '}
-                      {f.phone}
+                      {f.fullName} · <span className="font-mono text-[#1467e8]">@{f.username}</span> ·{' '}
+                      {f.country}
+                      {f.phone ? ` (${f.dialCode} ${f.phone})` : ''}
                     </div>
                   </div>
                   <div className="text-right">

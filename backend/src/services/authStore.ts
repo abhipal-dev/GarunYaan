@@ -1,11 +1,14 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { AccountStatus, AuthUser, LicensedVehicle, UserRole } from '../../../shared/types.js';
+import { normalizePhoneForCountry } from '../schemas/auth.schema.js';
 import { telemetryStore } from './telemetryStore.js';
 
 interface StoredUser {
   id: string;
   username: string;
   fullName: string;
+  country: string;
+  dialCode: string;
   phone: string;
   fleetName: string;
   fleetId: string;
@@ -34,11 +37,6 @@ function verifyPassword(password: string, storedHash: string): boolean {
   const expected = Buffer.from(expectedHex, 'hex');
   if (derived.length !== expected.length) return false;
   return timingSafeEqual(derived, expected);
-}
-
-function normalizePhone(raw: string): string | null {
-  const cleaned = raw.trim().replace(/[\s-]/g, '').replace(/^\+91/, '');
-  return /^[6-9]\d{9}$/.test(cleaned) ? cleaned : null;
 }
 
 function normalizeUsername(raw: string): string {
@@ -81,18 +79,20 @@ function verifySignedToken(token: string): { sub: string; role: string; fleetId:
 
 class AuthStore {
   private usersById = new Map<string, StoredUser>();
-  private usersByPhone = new Map<string, StoredUser>();
+  private usersByPhoneKey = new Map<string, StoredUser>();
   private usersByUsername = new Map<string, StoredUser>();
   private vehiclesById = new Map<string, LicensedVehicle>();
 
   constructor() {
     const now = new Date().toISOString();
 
-    // 1. Root Super-Owner Account (login via username "root" OR mobile "9870962636")
-    const rootUser: StoredUser = {
+    // 1. Root Super-Owner Account (username "root" or saved mobile)
+    this.saveUser({
       id: 'usr_root_owner',
       username: 'root',
       fullName: 'Abhishek Pal',
+      country: 'IN',
+      dialCode: '+91',
       phone: '9870962636',
       fleetName: 'GarunYaan HQ',
       fleetId: 'platform_root',
@@ -103,15 +103,16 @@ class AuthStore {
       maxVehicles: 50000,
       createdAt: now,
       passwordHash: hashPassword('root1234'),
-    };
-    this.saveUser(rootUser);
+    });
 
-    // 2. Sample Admin Partner managed by Root (allowed up to 10 fleet users, 40 vehicle licenses)
-    const sampleAdmin: StoredUser = {
+    // 2. Sample Admin Partner managed by Root
+    this.saveUser({
       id: 'usr_admin_north',
       username: 'admin_agra',
       fullName: 'Vikram Singh',
-      phone: '9870960001',
+      country: 'IN',
+      dialCode: '+91',
+      phone: '',
       fleetName: 'Braj Mobility Partners',
       fleetId: 'partner_braj_01',
       role: 'admin',
@@ -122,15 +123,16 @@ class AuthStore {
       maxVehicles: 40,
       createdAt: now,
       passwordHash: hashPassword('admin1234'),
-    };
-    this.saveUser(sampleAdmin);
+    });
 
-    // 3. Sample Fleet/User account owned under admin_agra (allowed up to 5 vehicles)
-    const sampleFleet: StoredUser = {
+    // 3. Sample Fleet/User account owned under admin_agra
+    this.saveUser({
       id: 'usr_fleet_demo',
       username: 'agra_fleet',
       fullName: 'Sandeep Sharma',
-      phone: '9870960002',
+      country: 'IN',
+      dialCode: '+91',
+      phone: '',
       fleetName: 'Agra Logistics',
       fleetId: 'fleet_agra_01',
       role: 'fleet',
@@ -141,8 +143,7 @@ class AuthStore {
       maxVehicles: 5,
       createdAt: now,
       passwordHash: hashPassword('demo1234'),
-    };
-    this.saveUser(sampleFleet);
+    });
 
     // Seed initial licensed vehicles matching TelemetryStore
     this.vehiclesById.set('veh_up80_101', {
@@ -153,7 +154,7 @@ class AuthStore {
       registrationNumber: 'UP-80-GY-1042',
       vehicleLabel: 'Tata Ace - Agra',
       driverName: 'Rajesh Kumar',
-      driverPhone: '9870961001',
+      driverPhone: '',
       pairingCode: '482910',
       status: 'active',
       createdAt: now,
@@ -166,7 +167,7 @@ class AuthStore {
       registrationNumber: 'DL-01-GY-8891',
       vehicleLabel: 'Yamuna Cargo Van',
       driverName: 'Amit Verma',
-      driverPhone: '9870961002',
+      driverPhone: '',
       pairingCode: '739204',
       status: 'active',
       createdAt: now,
@@ -175,8 +176,19 @@ class AuthStore {
 
   private saveUser(user: StoredUser): void {
     this.usersById.set(user.id, user);
-    this.usersByPhone.set(user.phone, user);
     this.usersByUsername.set(user.username.toLowerCase(), user);
+    if (user.phone) {
+      const e164 = `${user.dialCode}${user.phone}`;
+      this.usersByPhoneKey.set(e164, user);
+      if (!this.usersByPhoneKey.has(user.phone)) {
+        this.usersByPhoneKey.set(user.phone, user);
+      }
+    }
+  }
+
+  private hasPhoneConflict(dialCode: string, phone: string): boolean {
+    if (!phone) return false;
+    return this.usersByPhoneKey.has(`${dialCode}${phone}`);
   }
 
   private countFleetVehicles(fleetId: string): number {
@@ -219,6 +231,8 @@ class AuthStore {
       id: user.id,
       username: user.username,
       fullName: user.fullName,
+      country: user.country,
+      dialCode: user.dialCode,
       phone: user.phone,
       fleetName: user.fleetName,
       fleetId: user.fleetId,
@@ -253,11 +267,13 @@ class AuthStore {
   signup(input: {
     fullName: string;
     fleetName: string;
-    phone: string;
     username?: string;
+    country: string;
+    phone: string;
     password: string;
   }): { ok: true; token: string; user: AuthUser } | { ok: false; error: string } {
-    if (this.usersByPhone.has(input.phone)) {
+    const normPhone = normalizePhoneForCountry(input.phone, input.country);
+    if (this.hasPhoneConflict(normPhone.dialCode, normPhone.phone)) {
       return { ok: false, error: 'An account with this mobile number already exists.' };
     }
 
@@ -275,7 +291,9 @@ class AuthStore {
       id,
       username,
       fullName: input.fullName,
-      phone: input.phone,
+      country: normPhone.country,
+      dialCode: normPhone.dialCode,
+      phone: normPhone.phone,
       fleetName: input.fleetName,
       fleetId,
       role: 'fleet',
@@ -283,7 +301,7 @@ class AuthStore {
       status: 'active',
       planTier: 'starter',
       maxUsers: 0,
-      maxVehicles: 1, // Starter free license allows 1 vehicle by default
+      maxVehicles: 1,
       createdAt: new Date().toISOString(),
       passwordHash: hashPassword(input.password),
     };
@@ -298,13 +316,18 @@ class AuthStore {
     token: string;
     user: AuthUser;
   } | { ok: false; error: string } {
-    const asPhone = normalizePhone(identifier);
-    const user = asPhone
-      ? this.usersByPhone.get(asPhone)
-      : this.usersByUsername.get(normalizeUsername(identifier));
+    const cleanedPhone = identifier.trim().replace(/[\s()-]/g, '');
+    let user = this.usersByUsername.get(normalizeUsername(identifier));
+
+    if (!user && /^\+?\d{6,16}$/.test(cleanedPhone)) {
+      user =
+        this.usersByPhoneKey.get(cleanedPhone) ||
+        this.usersByPhoneKey.get(cleanedPhone.replace(/^\+/, '')) ||
+        this.usersByPhoneKey.get(`+91${cleanedPhone.replace(/^91/, '')}`);
+    }
 
     if (!user || !verifyPassword(password, user.passwordHash)) {
-      return { ok: false, error: 'Invalid mobile number / username or password.' };
+      return { ok: false, error: 'Invalid username / mobile number or password.' };
     }
 
     if (user.status === 'suspended') {
@@ -328,6 +351,7 @@ class AuthStore {
     input: {
       fullName: string;
       username: string;
+      country: string;
       phone: string;
       companyName: string;
       password: string;
@@ -338,7 +362,8 @@ class AuthStore {
     if (actor.role !== 'root') {
       return { ok: false, statusCode: 403, error: 'Only Root can create Admin accounts.' };
     }
-    if (this.usersByPhone.has(input.phone)) {
+    const normPhone = normalizePhoneForCountry(input.phone, input.country);
+    if (this.hasPhoneConflict(normPhone.dialCode, normPhone.phone)) {
       return { ok: false, statusCode: 409, error: 'Mobile number already registered.' };
     }
     const username = normalizeUsername(input.username);
@@ -350,7 +375,9 @@ class AuthStore {
       id: `usr_adm_${randomBytes(5).toString('hex')}`,
       username,
       fullName: input.fullName,
-      phone: input.phone,
+      country: normPhone.country,
+      dialCode: normPhone.dialCode,
+      phone: normPhone.phone,
       fleetName: input.companyName,
       fleetId: `partner_${randomBytes(4).toString('hex')}`,
       role: 'admin',
@@ -372,6 +399,7 @@ class AuthStore {
     input: {
       fullName: string;
       username: string;
+      country: string;
       phone: string;
       fleetName: string;
       password: string;
@@ -411,7 +439,8 @@ class AuthStore {
       }
     }
 
-    if (this.usersByPhone.has(input.phone)) {
+    const normPhone = normalizePhoneForCountry(input.phone, input.country);
+    if (this.hasPhoneConflict(normPhone.dialCode, normPhone.phone)) {
       return { ok: false, statusCode: 409, error: 'Mobile number already registered.' };
     }
     const username = normalizeUsername(input.username);
@@ -423,7 +452,9 @@ class AuthStore {
       id: `usr_flt_${randomBytes(5).toString('hex')}`,
       username,
       fullName: input.fullName,
-      phone: input.phone,
+      country: normPhone.country,
+      dialCode: normPhone.dialCode,
+      phone: normPhone.phone,
       fleetName: input.fleetName,
       fleetId: `fleet_${randomBytes(4).toString('hex')}`,
       role: 'fleet',
@@ -490,7 +521,6 @@ class AuthStore {
             error: `Fleet already has ${activeVeh} active vehicles. Remove vehicles before lowering license limit.`,
           };
         }
-        // Check Admin pool when Admin or Root increases a child's limit under an Admin
         if (!isRoot && target.parentId) {
           const parentAdmin = this.usersById.get(target.parentId);
           if (parentAdmin && parentAdmin.role === 'admin') {
@@ -675,6 +705,33 @@ class AuthStore {
       vehicleLabel: vehicle.vehicleLabel,
       driverName: vehicle.driverName,
     });
+
+    return { ok: true, vehicle };
+  }
+
+  updateVehicle(
+    actor: AuthUser,
+    vehicleId: string,
+    patch: { status?: 'active' | 'inactive'; vehicleLabel?: string; driverName?: string }
+  ): { ok: true; vehicle: LicensedVehicle } | { ok: false; statusCode: number; error: string } {
+    const vehicle = this.vehiclesById.get(vehicleId);
+    if (!vehicle) {
+      return { ok: false, statusCode: 404, error: 'Vehicle not found.' };
+    }
+
+    const owner = this.usersById.get(vehicle.ownerUserId);
+    const allowed =
+      actor.role === 'root' ||
+      vehicle.fleetId === actor.fleetId ||
+      (actor.role === 'admin' && owner?.parentId === actor.id);
+
+    if (!allowed) {
+      return { ok: false, statusCode: 403, error: 'Permission denied to update this vehicle.' };
+    }
+
+    if (patch.status) vehicle.status = patch.status;
+    if (patch.vehicleLabel) vehicle.vehicleLabel = patch.vehicleLabel;
+    if (patch.driverName) vehicle.driverName = patch.driverName;
 
     return { ok: true, vehicle };
   }

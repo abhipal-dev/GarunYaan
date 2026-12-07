@@ -72,6 +72,8 @@ export interface AuthUser {
   id: string;
   username: string;
   fullName: string;
+  country: string;
+  dialCode: string;
   phone: string;
   fleetName: string;
   fleetId: string;
@@ -101,3 +103,13 @@ export interface LicensedVehicle {
   status: 'active' | 'inactive';
   createdAt: string;
 }
+
+export type SupportedLanguage = 'en' | 'ar' | 'hi';
+
+export interface TranslationEntry {
+  key: string;
+  en: string;
+  ar: string;
+  hi: string;
+}
+
