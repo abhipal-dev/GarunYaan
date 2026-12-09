@@ -1,5 +1,16 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import type { AccountStatus, AuthUser, LicensedVehicle, UserRole } from '../../../shared/types.js';
+import {
+  ALL_PERMISSIONS,
+  PERMISSION_TEMPLATES,
+  type PermissionKey,
+} from '../../../shared/permissions.js';
+import type {
+  AccountStatus,
+  AuthUser,
+  LicenseGrantRecord,
+  LicensedVehicle,
+  UserRole,
+} from '../../../shared/types.js';
 import { normalizePhoneForCountry } from '../schemas/auth.schema.js';
 import { telemetryStore } from './telemetryStore.js';
 
@@ -16,8 +27,13 @@ interface StoredUser {
   parentId?: string;
   status: AccountStatus;
   planTier: 'starter' | 'fleet' | 'business';
+  permissions: PermissionKey[];
+  expiresAt?: string;
+  mapRegion?: string;
+  speedUnit?: 'kmh' | 'mph';
   maxUsers: number;
   maxVehicles: number;
+  licenseHistory: LicenseGrantRecord[];
   createdAt: string;
   passwordHash: string;
 }
@@ -77,6 +93,11 @@ function verifySignedToken(token: string): { sub: string; role: string; fleetId:
   }
 }
 
+function sanitizePermissions(raw: string[]): PermissionKey[] {
+  const validSet = new Set<string>(ALL_PERMISSIONS);
+  return Array.from(new Set(raw.filter((k): k is PermissionKey => validSet.has(k))));
+}
+
 class AuthStore {
   private usersById = new Map<string, StoredUser>();
   private usersByPhoneKey = new Map<string, StoredUser>();
@@ -85,8 +106,12 @@ class AuthStore {
 
   constructor() {
     const now = new Date().toISOString();
+    const partnerPerms =
+      PERMISSION_TEMPLATES.find((t) => t.id === 'partner_admin')?.keys || ALL_PERMISSIONS;
+    const cargoPerms =
+      PERMISSION_TEMPLATES.find((t) => t.id === 'cargo_fleet')?.keys || ['LIVE_MAP'];
 
-    // 1. Root Super-Owner Account (username "root" or saved mobile)
+    // 1. Root Super-Owner Account (holds ALL permissions)
     this.saveUser({
       id: 'usr_root_owner',
       username: 'root',
@@ -99,8 +124,12 @@ class AuthStore {
       role: 'root',
       status: 'active',
       planTier: 'business',
+      permissions: [...ALL_PERMISSIONS],
+      mapRegion: 'All India',
+      speedUnit: 'kmh',
       maxUsers: 1000,
       maxVehicles: 50000,
+      licenseHistory: [],
       createdAt: now,
       passwordHash: hashPassword('root1234'),
     });
@@ -119,8 +148,23 @@ class AuthStore {
       parentId: 'usr_root_owner',
       status: 'active',
       planTier: 'business',
+      permissions: [...partnerPerms],
+      expiresAt: '2027-12-31',
+      mapRegion: 'Agra & NCR',
+      speedUnit: 'kmh',
       maxUsers: 10,
       maxVehicles: 40,
+      licenseHistory: [
+        {
+          id: 'lic_1',
+          createdAt: now,
+          issuedDate: '2026-12-01',
+          licenses: 40,
+          rateInr: 149,
+          periodicity: 'Monthly',
+          note: 'Initial regional partner pool',
+        },
+      ],
       createdAt: now,
       passwordHash: hashPassword('admin1234'),
     });
@@ -139,8 +183,23 @@ class AuthStore {
       parentId: 'usr_admin_north',
       status: 'active',
       planTier: 'fleet',
+      permissions: [...cargoPerms],
+      expiresAt: '2027-06-30',
+      mapRegion: 'Agra',
+      speedUnit: 'kmh',
       maxUsers: 0,
       maxVehicles: 5,
+      licenseHistory: [
+        {
+          id: 'lic_2',
+          createdAt: now,
+          issuedDate: '2026-12-05',
+          licenses: 5,
+          rateInr: 149,
+          periodicity: 'Monthly',
+          note: 'Starter fleet batch',
+        },
+      ],
       createdAt: now,
       passwordHash: hashPassword('demo1234'),
     });
@@ -186,9 +245,10 @@ class AuthStore {
     }
   }
 
-  private hasPhoneConflict(dialCode: string, phone: string): boolean {
+  private hasPhoneConflict(dialCode: string, phone: string, excludeUserId?: string): boolean {
     if (!phone) return false;
-    return this.usersByPhoneKey.has(`${dialCode}${phone}`);
+    const existing = this.usersByPhoneKey.get(`${dialCode}${phone}`);
+    return Boolean(existing && existing.id !== excludeUserId);
   }
 
   private countFleetVehicles(fleetId: string): number {
@@ -211,12 +271,41 @@ class AuthStore {
     return this.getChildUsers(adminId).reduce((sum, child) => sum + child.maxVehicles, 0);
   }
 
+  /** Verifies that every permission requested is held by the parent actor. */
+  private assertPermissionsWithinParent(
+    actor: AuthUser,
+    requested: PermissionKey[]
+  ): { ok: true; permissions: PermissionKey[] } | { ok: false; error: string } {
+    if (actor.role === 'root') {
+      return { ok: true, permissions: requested };
+    }
+    const actorSet = new Set(actor.permissions);
+    const forbidden = requested.find((p) => !actorSet.has(p));
+    if (forbidden) {
+      return {
+        ok: false,
+        error: `Permission "${forbidden}" cannot be granted because your own account does not hold it.`,
+      };
+    }
+    return { ok: true, permissions: requested };
+  }
+
+  /** Strips removed permissions from all sub-users when a parent Admin loses access. */
+  private cascadeStripPermissions(parentId: string, allowedSet: Set<PermissionKey>): void {
+    for (const child of this.getChildUsers(parentId)) {
+      child.permissions = child.permissions.filter((p) => allowedSet.has(p));
+      this.cascadeStripPermissions(child.id, allowedSet);
+    }
+  }
+
   toPublicUser(user: StoredUser): AuthUser {
     let usedUsers = 0;
     let usedVehicles = 0;
 
     if (user.role === 'root') {
-      usedUsers = Array.from(this.usersById.values()).filter((u) => u.role === 'admin' || u.role === 'fleet').length;
+      usedUsers = Array.from(this.usersById.values()).filter(
+        (u) => u.role === 'admin' || u.role === 'fleet'
+      ).length;
       usedVehicles = Array.from(this.vehiclesById.values()).filter((v) => v.status === 'active').length;
     } else if (user.role === 'admin') {
       const children = this.getChildUsers(user.id);
@@ -240,6 +329,11 @@ class AuthStore {
       parentId: user.parentId,
       status: user.status,
       planTier: user.planTier,
+      permissions: [...user.permissions],
+      expiresAt: user.expiresAt,
+      mapRegion: user.mapRegion,
+      speedUnit: user.speedUnit,
+      licenseHistory: [...user.licenseHistory],
       createdAt: user.createdAt,
       license: {
         maxUsers: user.maxUsers,
@@ -251,11 +345,12 @@ class AuthStore {
   }
 
   private deriveUniqueUsername(baseRaw: string): string {
-    const clean = baseRaw
-      .toLowerCase()
-      .replace(/[^a-z0-9_]/g, '_')
-      .replace(/_+/g, '_')
-      .slice(0, 20) || 'fleet';
+    const clean =
+      baseRaw
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, '_')
+        .replace(/_+/g, '_')
+        .slice(0, 20) || 'fleet';
     let candidate = clean.length >= 3 ? clean : `${clean}_gy`;
     let suffix = 1;
     while (this.usersByUsername.has(candidate)) {
@@ -285,6 +380,9 @@ class AuthStore {
       return { ok: false, error: 'This username is already taken. Try another.' };
     }
 
+    const cargoPerms =
+      PERMISSION_TEMPLATES.find((t) => t.id === 'cargo_fleet')?.keys || ['LIVE_MAP'];
+
     const id = `usr_${randomBytes(6).toString('hex')}`;
     const fleetId = `fleet_${randomBytes(4).toString('hex')}`;
     const newUser: StoredUser = {
@@ -300,8 +398,12 @@ class AuthStore {
       parentId: 'usr_root_owner',
       status: 'active',
       planTier: 'starter',
+      permissions: [...cargoPerms],
+      mapRegion: 'All India',
+      speedUnit: 'kmh',
       maxUsers: 0,
       maxVehicles: 1,
+      licenseHistory: [],
       createdAt: new Date().toISOString(),
       passwordHash: hashPassword(input.password),
     };
@@ -346,6 +448,290 @@ class AuthStore {
     return this.toPublicUser(user);
   }
 
+  /** Strict parent-only sub-user list: Admin sees only their direct children; Root sees all. */
+  getSubUsersForActor(actor: AuthUser): AuthUser[] {
+    if (actor.role === 'root') {
+      return Array.from(this.usersById.values())
+        .filter((u) => u.role === 'admin' || u.role === 'fleet')
+        .map((u) => this.toPublicUser(u));
+    }
+    if (actor.role === 'admin') {
+      return this.getChildUsers(actor.id).map((u) => this.toPublicUser(u));
+    }
+    return [];
+  }
+
+  createSubUserWizard(
+    actor: AuthUser,
+    input: {
+      role: 'admin' | 'fleet';
+      fullName: string;
+      fleetName: string;
+      username: string;
+      country: string;
+      phone: string;
+      password?: string;
+      status: AccountStatus;
+      expiresAt?: string;
+      mapRegion?: string;
+      speedUnit?: 'kmh' | 'mph';
+      permissions: string[];
+      maxUsers: number;
+      maxVehicles: number;
+      rateInr?: number;
+      periodicity?: 'Lifetime' | 'Monthly' | 'Yearly';
+      licenseNote?: string;
+    }
+  ): { ok: true; user: AuthUser } | { ok: false; statusCode: number; error: string } {
+    if (actor.role !== 'root' && actor.role !== 'admin') {
+      return { ok: false, statusCode: 403, error: 'Only Root or Admin can create sub-users.' };
+    }
+    if (input.role === 'admin' && actor.role !== 'root') {
+      return { ok: false, statusCode: 403, error: 'Only Root can create Admin accounts.' };
+    }
+    if (!input.password) {
+      return { ok: false, statusCode: 422, error: 'Password is required when creating a new user.' };
+    }
+
+    const sanitizedPerms = sanitizePermissions(input.permissions);
+    const permCheck = this.assertPermissionsWithinParent(actor, sanitizedPerms);
+    if (!permCheck.ok) {
+      return { ok: false, statusCode: 403, error: permCheck.error };
+    }
+
+    if (actor.role === 'admin') {
+      const currentChildren = this.getChildUsers(actor.id).length;
+      if (currentChildren >= actor.license.maxUsers) {
+        return {
+          ok: false,
+          statusCode: 403,
+          error: `User quota full (${currentChildren}/${actor.license.maxUsers}). Request more slots from Root.`,
+        };
+      }
+      const allocatedPool = this.computeAllocatedVehiclesForAdmin(actor.id);
+      if (allocatedPool + input.maxVehicles > actor.license.maxVehicles) {
+        const remaining = Math.max(0, actor.license.maxVehicles - allocatedPool);
+        return {
+          ok: false,
+          statusCode: 403,
+          error: `Only ${remaining} vehicle licenses left in your pool (${actor.license.maxVehicles} max).`,
+        };
+      }
+    }
+
+    const normPhone = normalizePhoneForCountry(input.phone, input.country);
+    if (this.hasPhoneConflict(normPhone.dialCode, normPhone.phone)) {
+      return { ok: false, statusCode: 409, error: 'Mobile number already registered.' };
+    }
+    const username = normalizeUsername(input.username);
+    if (this.usersByUsername.has(username)) {
+      return { ok: false, statusCode: 409, error: 'Username is already in use.' };
+    }
+
+    const now = new Date().toISOString();
+    const id = `usr_${input.role === 'admin' ? 'adm' : 'flt'}_${randomBytes(5).toString('hex')}`;
+    const fleetId = `${input.role === 'admin' ? 'partner' : 'fleet'}_${randomBytes(4).toString('hex')}`;
+
+    const newUser: StoredUser = {
+      id,
+      username,
+      fullName: input.fullName,
+      country: normPhone.country,
+      dialCode: normPhone.dialCode,
+      phone: normPhone.phone,
+      fleetName: input.fleetName,
+      fleetId,
+      role: input.role,
+      parentId: actor.id,
+      status: input.status,
+      planTier: input.role === 'admin' ? 'business' : 'fleet',
+      permissions: permCheck.permissions,
+      expiresAt: input.expiresAt || undefined,
+      mapRegion: input.mapRegion || 'All India',
+      speedUnit: input.speedUnit || 'kmh',
+      maxUsers: input.role === 'admin' ? Math.max(1, input.maxUsers) : 0,
+      maxVehicles: input.maxVehicles,
+      licenseHistory: [
+        {
+          id: `lic_${randomBytes(3).toString('hex')}`,
+          createdAt: now,
+          issuedDate: now.slice(0, 10),
+          licenses: input.maxVehicles,
+          rateInr: input.rateInr ?? 149,
+          periodicity: input.periodicity || 'Monthly',
+          note: input.licenseNote || 'Initial license allocation',
+        },
+      ],
+      createdAt: now,
+      passwordHash: hashPassword(input.password),
+    };
+
+    this.saveUser(newUser);
+    return { ok: true, user: this.toPublicUser(newUser) };
+  }
+
+  updateSubUserWizard(
+    actor: AuthUser,
+    targetUserId: string,
+    input: {
+      fullName?: string;
+      fleetName?: string;
+      country?: string;
+      phone?: string;
+      password?: string;
+      status?: AccountStatus;
+      expiresAt?: string;
+      mapRegion?: string;
+      speedUnit?: 'kmh' | 'mph';
+      permissions?: string[];
+      maxUsers?: number;
+      maxVehicles?: number;
+      rateInr?: number;
+      periodicity?: 'Lifetime' | 'Monthly' | 'Yearly';
+      licenseNote?: string;
+    }
+  ): { ok: true; user: AuthUser } | { ok: false; statusCode: number; error: string } {
+    const target = this.usersById.get(targetUserId);
+    if (!target) {
+      return { ok: false, statusCode: 404, error: 'Sub-user not found.' };
+    }
+    if (target.role === 'root') {
+      return { ok: false, statusCode: 403, error: 'Root account cannot be modified here.' };
+    }
+    const isRoot = actor.role === 'root';
+    const isParent = target.parentId === actor.id;
+    if (!isRoot && !isParent) {
+      return { ok: false, statusCode: 403, error: 'Forbidden: Only parent user can edit this sub-user.' };
+    }
+
+    if (input.permissions) {
+      const sanitized = sanitizePermissions(input.permissions);
+      const check = this.assertPermissionsWithinParent(actor, sanitized);
+      if (!check.ok) {
+        return { ok: false, statusCode: 403, error: check.error };
+      }
+      target.permissions = check.permissions;
+      if (target.role === 'admin') {
+        this.cascadeStripPermissions(target.id, new Set(target.permissions));
+      }
+    }
+
+    if (input.maxUsers !== undefined && target.role === 'admin') {
+      const currentUsers = this.getChildUsers(target.id).length;
+      if (input.maxUsers < currentUsers) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: `Admin already manages ${currentUsers} users.`,
+        };
+      }
+      target.maxUsers = input.maxUsers;
+    }
+
+    if (input.maxVehicles !== undefined && input.maxVehicles !== target.maxVehicles) {
+      if (target.role === 'admin') {
+        const allocated = this.computeAllocatedVehiclesForAdmin(target.id);
+        if (input.maxVehicles < allocated) {
+          return {
+            ok: false,
+            statusCode: 400,
+            error: `Admin already allotted ${allocated} vehicles to sub-users.`,
+          };
+        }
+      } else {
+        const activeVeh = this.countFleetVehicles(target.fleetId);
+        if (input.maxVehicles < activeVeh) {
+          return {
+            ok: false,
+            statusCode: 400,
+            error: `Fleet currently has ${activeVeh} active vehicles.`,
+          };
+        }
+        if (!isRoot && target.parentId) {
+          const parent = this.usersById.get(target.parentId);
+          if (parent && parent.role === 'admin') {
+            const otherSum = this.getChildUsers(parent.id)
+              .filter((c) => c.id !== target.id)
+              .reduce((sum, c) => sum + c.maxVehicles, 0);
+            if (otherSum + input.maxVehicles > parent.maxVehicles) {
+              return {
+                ok: false,
+                statusCode: 403,
+                error: `Exceeds your vehicle pool (${parent.maxVehicles} max).`,
+              };
+            }
+          }
+        }
+      }
+
+      const now = new Date().toISOString();
+      target.licenseHistory.unshift({
+        id: `lic_${randomBytes(3).toString('hex')}`,
+        createdAt: now,
+        issuedDate: now.slice(0, 10),
+        licenses: input.maxVehicles,
+        rateInr: input.rateInr ?? 149,
+        periodicity: input.periodicity || 'Monthly',
+        note: input.licenseNote || `Updated cap ${target.maxVehicles} -> ${input.maxVehicles}`,
+      });
+      target.maxVehicles = input.maxVehicles;
+    }
+
+    if (input.phone !== undefined) {
+      const normPhone = normalizePhoneForCountry(input.phone, input.country || target.country);
+      if (this.hasPhoneConflict(normPhone.dialCode, normPhone.phone, target.id)) {
+        return { ok: false, statusCode: 409, error: 'Mobile number already registered to another user.' };
+      }
+      target.country = normPhone.country;
+      target.dialCode = normPhone.dialCode;
+      target.phone = normPhone.phone;
+    }
+
+    if (input.fullName) target.fullName = input.fullName;
+    if (input.fleetName) target.fleetName = input.fleetName;
+    if (input.password) target.passwordHash = hashPassword(input.password);
+    if (input.status) target.status = input.status;
+    if (input.expiresAt !== undefined) target.expiresAt = input.expiresAt || undefined;
+    if (input.mapRegion) target.mapRegion = input.mapRegion;
+    if (input.speedUnit) target.speedUnit = input.speedUnit;
+
+    this.saveUser(target);
+    return { ok: true, user: this.toPublicUser(target) };
+  }
+
+  removeSubUsers(
+    actor: AuthUser,
+    userIds: string[]
+  ): { ok: true } | { ok: false; statusCode: number; error: string } {
+    for (const id of userIds) {
+      const target = this.usersById.get(id);
+      if (!target || target.role === 'root') continue;
+      if (actor.role !== 'root' && target.parentId !== actor.id) {
+        return { ok: false, statusCode: 403, error: 'Forbidden: Only parent can delete sub-users.' };
+      }
+      if (this.getChildUsers(target.id).length > 0) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: `@${target.username} has child fleets. Remove sub-fleets first.`,
+        };
+      }
+      if (this.countFleetVehicles(target.fleetId) > 0) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: `@${target.username} still has active trackers. Move or remove trackers first.`,
+        };
+      }
+      this.usersById.delete(target.id);
+      this.usersByUsername.delete(target.username.toLowerCase());
+      if (target.phone) {
+        this.usersByPhoneKey.delete(`${target.dialCode}${target.phone}`);
+      }
+    }
+    return { ok: true };
+  }
+
   createAdmin(
     actor: AuthUser,
     input: {
@@ -359,39 +745,22 @@ class AuthStore {
       maxVehicles: number;
     }
   ): { ok: true; admin: AuthUser } | { ok: false; statusCode: number; error: string } {
-    if (actor.role !== 'root') {
-      return { ok: false, statusCode: 403, error: 'Only Root can create Admin accounts.' };
-    }
-    const normPhone = normalizePhoneForCountry(input.phone, input.country);
-    if (this.hasPhoneConflict(normPhone.dialCode, normPhone.phone)) {
-      return { ok: false, statusCode: 409, error: 'Mobile number already registered.' };
-    }
-    const username = normalizeUsername(input.username);
-    if (this.usersByUsername.has(username)) {
-      return { ok: false, statusCode: 409, error: 'Username is already in use.' };
-    }
-
-    const admin: StoredUser = {
-      id: `usr_adm_${randomBytes(5).toString('hex')}`,
-      username,
-      fullName: input.fullName,
-      country: normPhone.country,
-      dialCode: normPhone.dialCode,
-      phone: normPhone.phone,
-      fleetName: input.companyName,
-      fleetId: `partner_${randomBytes(4).toString('hex')}`,
+    const res = this.createSubUserWizard(actor, {
       role: 'admin',
-      parentId: actor.id,
+      fullName: input.fullName,
+      fleetName: input.companyName,
+      username: input.username,
+      country: input.country,
+      phone: input.phone,
+      password: input.password,
       status: 'active',
-      planTier: 'business',
+      permissions:
+        PERMISSION_TEMPLATES.find((t) => t.id === 'partner_admin')?.keys || ALL_PERMISSIONS,
       maxUsers: input.maxUsers,
       maxVehicles: input.maxVehicles,
-      createdAt: new Date().toISOString(),
-      passwordHash: hashPassword(input.password),
-    };
-
-    this.saveUser(admin);
-    return { ok: true, admin: this.toPublicUser(admin) };
+    });
+    if (!res.ok) return res;
+    return { ok: true, admin: res.user };
   }
 
   createFleetUser(
@@ -408,67 +777,28 @@ class AuthStore {
       parentAdminId?: string;
     }
   ): { ok: true; fleetUser: AuthUser } | { ok: false; statusCode: number; error: string } {
-    if (actor.role !== 'root' && actor.role !== 'admin') {
-      return { ok: false, statusCode: 403, error: 'Only Root or Admin can provision fleet users.' };
-    }
+    const cargoPerms =
+      PERMISSION_TEMPLATES.find((t) => t.id === 'cargo_fleet')?.keys || ['LIVE_MAP'];
+    const allowedPerms =
+      actor.role === 'root'
+        ? cargoPerms
+        : cargoPerms.filter((p) => actor.permissions.includes(p));
 
-    const ownerAdminId =
-      actor.role === 'root' && input.parentAdminId ? input.parentAdminId : actor.id;
-    const ownerAdmin = this.usersById.get(ownerAdminId);
-    if (!ownerAdmin) {
-      return { ok: false, statusCode: 404, error: 'Parent Admin account not found.' };
-    }
-
-    if (ownerAdmin.role === 'admin') {
-      const currentChildren = this.getChildUsers(ownerAdmin.id).length;
-      if (currentChildren >= ownerAdmin.maxUsers) {
-        return {
-          ok: false,
-          statusCode: 403,
-          error: `User license quota full (${currentChildren}/${ownerAdmin.maxUsers}). Request more user slots from Root.`,
-        };
-      }
-      const allocatedPool = this.computeAllocatedVehiclesForAdmin(ownerAdmin.id);
-      if (allocatedPool + input.maxVehicles > ownerAdmin.maxVehicles) {
-        const remaining = Math.max(0, ownerAdmin.maxVehicles - allocatedPool);
-        return {
-          ok: false,
-          statusCode: 403,
-          error: `Not enough vehicle licenses left in Admin pool (${remaining} remaining out of ${ownerAdmin.maxVehicles}).`,
-        };
-      }
-    }
-
-    const normPhone = normalizePhoneForCountry(input.phone, input.country);
-    if (this.hasPhoneConflict(normPhone.dialCode, normPhone.phone)) {
-      return { ok: false, statusCode: 409, error: 'Mobile number already registered.' };
-    }
-    const username = normalizeUsername(input.username);
-    if (this.usersByUsername.has(username)) {
-      return { ok: false, statusCode: 409, error: 'Username is already in use.' };
-    }
-
-    const fleetUser: StoredUser = {
-      id: `usr_flt_${randomBytes(5).toString('hex')}`,
-      username,
-      fullName: input.fullName,
-      country: normPhone.country,
-      dialCode: normPhone.dialCode,
-      phone: normPhone.phone,
-      fleetName: input.fleetName,
-      fleetId: `fleet_${randomBytes(4).toString('hex')}`,
+    const res = this.createSubUserWizard(actor, {
       role: 'fleet',
-      parentId: ownerAdmin.id,
+      fullName: input.fullName,
+      fleetName: input.fleetName,
+      username: input.username,
+      country: input.country,
+      phone: input.phone,
+      password: input.password,
       status: 'active',
-      planTier: input.planTier || 'fleet',
+      permissions: allowedPerms,
       maxUsers: 0,
       maxVehicles: input.maxVehicles,
-      createdAt: new Date().toISOString(),
-      passwordHash: hashPassword(input.password),
-    };
-
-    this.saveUser(fleetUser);
-    return { ok: true, fleetUser: this.toPublicUser(fleetUser) };
+    });
+    if (!res.ok) return res;
+    return { ok: true, fleetUser: res.user };
   }
 
   updateAccountLicense(
@@ -476,75 +806,7 @@ class AuthStore {
     targetUserId: string,
     patch: { maxUsers?: number; maxVehicles?: number; status?: AccountStatus }
   ): { ok: true; user: AuthUser } | { ok: false; statusCode: number; error: string } {
-    const target = this.usersById.get(targetUserId);
-    if (!target) {
-      return { ok: false, statusCode: 404, error: 'Account not found.' };
-    }
-    if (target.role === 'root') {
-      return { ok: false, statusCode: 403, error: 'Root license limits cannot be restricted.' };
-    }
-
-    const isRoot = actor.role === 'root';
-    const isOwningAdmin = actor.role === 'admin' && target.parentId === actor.id;
-    if (!isRoot && !isOwningAdmin) {
-      return { ok: false, statusCode: 403, error: 'Permission denied to modify this license.' };
-    }
-
-    if (patch.maxUsers !== undefined && target.role === 'admin') {
-      const currentUsers = this.getChildUsers(target.id).length;
-      if (patch.maxUsers < currentUsers) {
-        return {
-          ok: false,
-          statusCode: 400,
-          error: `Admin already manages ${currentUsers} users. Cannot lower limit below active count.`,
-        };
-      }
-      target.maxUsers = patch.maxUsers;
-    }
-
-    if (patch.maxVehicles !== undefined) {
-      if (target.role === 'admin') {
-        const allocated = this.computeAllocatedVehiclesForAdmin(target.id);
-        if (patch.maxVehicles < allocated) {
-          return {
-            ok: false,
-            statusCode: 400,
-            error: `Admin already allotted ${allocated} vehicle licenses to fleets. Lower fleet limits first.`,
-          };
-        }
-      } else if (target.role === 'fleet') {
-        const activeVeh = this.countFleetVehicles(target.fleetId);
-        if (patch.maxVehicles < activeVeh) {
-          return {
-            ok: false,
-            statusCode: 400,
-            error: `Fleet already has ${activeVeh} active vehicles. Remove vehicles before lowering license limit.`,
-          };
-        }
-        if (!isRoot && target.parentId) {
-          const parentAdmin = this.usersById.get(target.parentId);
-          if (parentAdmin && parentAdmin.role === 'admin') {
-            const otherAllocated = this.getChildUsers(parentAdmin.id)
-              .filter((c) => c.id !== target.id)
-              .reduce((sum, c) => sum + c.maxVehicles, 0);
-            if (otherAllocated + patch.maxVehicles > parentAdmin.maxVehicles) {
-              return {
-                ok: false,
-                statusCode: 403,
-                error: `Exceeds Admin vehicle license pool (${parentAdmin.maxVehicles} max).`,
-              };
-            }
-          }
-        }
-      }
-      target.maxVehicles = patch.maxVehicles;
-    }
-
-    if (patch.status !== undefined) {
-      target.status = patch.status;
-    }
-
-    return { ok: true, user: this.toPublicUser(target) };
+    return this.updateSubUserWizard(actor, targetUserId, patch);
   }
 
   getRootOverview(): {
@@ -707,6 +969,58 @@ class AuthStore {
     });
 
     return { ok: true, vehicle };
+  }
+
+  moveVehicles(
+    actor: AuthUser,
+    vehicleIds: string[],
+    targetFleetId: string
+  ): { ok: true; moved: number } | { ok: false; statusCode: number; error: string } {
+    if (actor.role !== 'root' && actor.role !== 'admin') {
+      return { ok: false, statusCode: 403, error: 'Only Root or Admin can move trackers between fleets.' };
+    }
+
+    let targetOwner: StoredUser | undefined;
+    for (const u of this.usersById.values()) {
+      if (u.fleetId === targetFleetId) {
+        targetOwner = u;
+        break;
+      }
+    }
+    if (!targetOwner) {
+      return { ok: false, statusCode: 404, error: 'Target user fleet not found.' };
+    }
+    if (actor.role === 'admin' && targetOwner.parentId !== actor.id) {
+      return { ok: false, statusCode: 403, error: 'Target fleet is outside your parent account.' };
+    }
+
+    const currentTargetCount = this.countFleetVehicles(targetOwner.fleetId);
+    if (currentTargetCount + vehicleIds.length > targetOwner.maxVehicles) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: `Target fleet "${targetOwner.fleetName}" only has ${Math.max(
+          0,
+          targetOwner.maxVehicles - currentTargetCount
+        )} free license slot(s).`,
+      };
+    }
+
+    let moved = 0;
+    for (const vid of vehicleIds) {
+      const v = this.vehiclesById.get(vid);
+      if (!v) continue;
+      const prevOwner = this.usersById.get(v.ownerUserId);
+      if (actor.role === 'admin' && prevOwner?.parentId !== actor.id) {
+        return { ok: false, statusCode: 403, error: 'Cannot move trackers outside your subtree.' };
+      }
+      v.fleetId = targetOwner.fleetId;
+      v.fleetName = targetOwner.fleetName;
+      v.ownerUserId = targetOwner.id;
+      moved++;
+    }
+
+    return { ok: true, moved };
   }
 
   updateVehicle(

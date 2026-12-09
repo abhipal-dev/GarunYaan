@@ -2,9 +2,21 @@
  * Shared telemetry, vehicle, licensing, and role types.
  */
 
+import type { PermissionKey } from './permissions.js';
+
 export type UserRole = 'root' | 'admin' | 'fleet' | 'driver' | 'viewer';
 
 export type AccountStatus = 'active' | 'suspended';
+
+export interface LicenseGrantRecord {
+  id: string;
+  createdAt: string;
+  issuedDate: string;
+  licenses: number;
+  rateInr: number;
+  periodicity: 'Lifetime' | 'Monthly' | 'Yearly';
+  note?: string;
+}
 
 export type MotionState = 'stationary' | 'walking' | 'in_vehicle' | 'unknown';
 
@@ -81,7 +93,12 @@ export interface AuthUser {
   parentId?: string;
   status: AccountStatus;
   planTier: 'starter' | 'fleet' | 'business';
+  permissions: PermissionKey[];
+  expiresAt?: string;
+  mapRegion?: string;
+  speedUnit?: 'kmh' | 'mph';
   license: LicenseQuota;
+  licenseHistory?: LicenseGrantRecord[];
   createdAt: string;
 }
 

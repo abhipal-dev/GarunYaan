@@ -18,6 +18,7 @@ import { UserManagementSection } from '@/components/root/UserManagementSection';
 import { TrackersManagementSection } from '@/components/root/TrackersManagementSection';
 import { LanguageEditorSection } from '@/components/root/LanguageEditorSection';
 import { clearSession, getStoredToken, getStoredUser } from '@/lib/session';
+import { ALL_PERMISSIONS } from '@shared/permissions';
 import type {
   AuthUser,
   LicensedVehicle,
@@ -346,8 +347,10 @@ export default function RootDashboardPage() {
 
         {section === 'users' && (
           <UserManagementSection
-            admins={data.admins}
-            fleets={data.fleets}
+            actorRole={currentUser.role}
+            actorPermissions={currentUser.permissions || ALL_PERMISSIONS}
+            actorLicense={currentUser.license}
+            users={[...data.admins, ...data.fleets]}
             onRefresh={loadConsoleData}
             onMessage={showMessage}
             t={t}
@@ -356,7 +359,7 @@ export default function RootDashboardPage() {
 
         {section === 'trackers' && (
           <TrackersManagementSection
-            fleets={data.fleets}
+            fleets={[...data.admins, ...data.fleets]}
             vehicles={data.vehicles}
             onRefresh={loadConsoleData}
             onMessage={showMessage}

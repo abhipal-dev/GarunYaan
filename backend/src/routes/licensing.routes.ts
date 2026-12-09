@@ -4,6 +4,9 @@ import {
   createAdminSchema,
   createFleetUserSchema,
   createVehicleSchema,
+  deleteUsersSchema,
+  moveVehiclesSchema,
+  saveSubUserSchema,
   updateLicenseSchema,
 } from '../schemas/auth.schema.js';
 import { authStore } from '../services/authStore.js';
@@ -126,6 +129,73 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
       return reply.status(res.statusCode).send({ error: res.error });
     }
     return reply.status(200).send({ vehicle: res.vehicle });
+  });
+
+  // Parent-scoped sub-user endpoints (enforces parentId ownership & permission ceiling)
+  app.get('/v1/users', async (request, reply) => {
+    const actor = getAuthenticatedActor(request);
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+    return reply.status(200).send({
+      users: authStore.getSubUsersForActor(actor),
+      actorPermissions: actor.permissions,
+      actorLicense: actor.license,
+    });
+  });
+
+  app.post('/v1/users', async (request, reply) => {
+    const actor = getAuthenticatedActor(request);
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+
+    const parsed = saveSubUserSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(422).send({ error: parsed.error.issues[0]?.message || 'Invalid user details' });
+    }
+
+    const res = authStore.createSubUserWizard(actor, parsed.data);
+    if (!res.ok) return reply.status(res.statusCode).send({ error: res.error });
+    return reply.status(201).send({ user: res.user });
+  });
+
+  app.patch<{ Params: { userId: string } }>('/v1/users/:userId', async (request, reply) => {
+    const actor = getAuthenticatedActor(request);
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+
+    const parsed = saveSubUserSchema.partial().safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(422).send({ error: parsed.error.issues[0]?.message || 'Invalid user update' });
+    }
+
+    const res = authStore.updateSubUserWizard(actor, request.params.userId, parsed.data);
+    if (!res.ok) return reply.status(res.statusCode).send({ error: res.error });
+    return reply.status(200).send({ user: res.user });
+  });
+
+  app.delete('/v1/users', async (request, reply) => {
+    const actor = getAuthenticatedActor(request);
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+
+    const parsed = deleteUsersSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(422).send({ error: 'Select at least one user to remove.' });
+    }
+
+    const res = authStore.removeSubUsers(actor, parsed.data.userIds);
+    if (!res.ok) return reply.status(res.statusCode).send({ error: res.error });
+    return reply.status(200).send({ status: 'removed' });
+  });
+
+  app.post('/v1/vehicles/move', async (request, reply) => {
+    const actor = getAuthenticatedActor(request);
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+
+    const parsed = moveVehiclesSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(422).send({ error: 'Select tracker(s) and a target user fleet.' });
+    }
+
+    const res = authStore.moveVehicles(actor, parsed.data.vehicleIds, parsed.data.targetFleetId);
+    if (!res.ok) return reply.status(res.statusCode).send({ error: res.error });
+    return reply.status(200).send({ moved: res.moved });
   });
 
   app.delete<{ Params: { vehicleId: string } }>('/v1/vehicles/:vehicleId', async (request, reply) => {

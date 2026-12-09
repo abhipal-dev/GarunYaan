@@ -105,3 +105,32 @@ export const createVehicleSchema = z.object({
   driverPhone: optionalIntlPhoneSchema,
   targetFleetId: z.string().trim().optional(),
 });
+
+export const saveSubUserSchema = z.object({
+  role: z.enum(['admin', 'fleet']).default('fleet'),
+  fullName: z.string().trim().min(2, 'Name is required').max(80),
+  fleetName: z.string().trim().min(2, 'Company / fleet name is required').max(100),
+  username: usernameSchema,
+  country: countrySchema,
+  phone: optionalIntlPhoneSchema,
+  password: z.string().min(6, 'Password must be at least 6 characters').max(128).optional(),
+  status: z.enum(['active', 'suspended']).default('active'),
+  expiresAt: z.string().trim().optional(),
+  mapRegion: z.string().trim().max(60).optional(),
+  speedUnit: z.enum(['kmh', 'mph']).optional(),
+  permissions: z.array(z.string().trim()).default([]),
+  maxUsers: z.coerce.number().int().min(0).max(10000).default(0),
+  maxVehicles: z.coerce.number().int().min(1).max(100000).default(1),
+  rateInr: z.coerce.number().min(0).max(1000000).optional(),
+  periodicity: z.enum(['Lifetime', 'Monthly', 'Yearly']).optional(),
+  licenseNote: z.string().trim().max(120).optional(),
+});
+
+export const deleteUsersSchema = z.object({
+  userIds: z.array(z.string().trim().min(1)).min(1),
+});
+
+export const moveVehiclesSchema = z.object({
+  vehicleIds: z.array(z.string().trim().min(1)).min(1),
+  targetFleetId: z.string().trim().min(1),
+});
