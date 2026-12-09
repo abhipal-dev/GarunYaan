@@ -281,9 +281,9 @@ export function LanguageEditorSection({
   const pageRows = filtered.slice(startIdx, startIdx + pageSize);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex-1 flex flex-col min-h-[calc(100vh-120px)] w-full">
       {/* Top Action Header Bar (matching Reference Screenshot 3 & 4) */}
-      <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+      <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 shrink-0">
         <h2 className="font-display font-bold text-base text-[#102c4a]">
           {t('LANGUAGE_EDITOR', 'Language Editor')}
         </h2>
@@ -393,7 +393,7 @@ export function LanguageEditorSection({
       </div>
 
       {/* Records + Search Strip */}
-      <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
         <div className="flex items-center gap-2 text-slate-600">
           <span>Records</span>
           <select
@@ -426,8 +426,8 @@ export function LanguageEditorSection({
         </div>
       </div>
 
-      {/* Concise Data Table */}
-      <div className="overflow-x-auto">
+      {/* Concise Data Table stretches full viewport height */}
+      <div className="flex-1 overflow-auto">
         <table className="w-full text-left text-xs sm:text-sm">
           <thead className="bg-[#e8effc] border-b border-slate-200 text-xs font-bold text-[#102c4a]">
             <tr>
@@ -543,7 +543,7 @@ export function LanguageEditorSection({
       </div>
 
       {/* Bottom Pagination Footer */}
-      <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+      <div className="mt-auto px-4 py-2.5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 shrink-0">
         <div>
           Showing ({filtered.length === 0 ? 0 : startIdx + 1} -{' '}
           {Math.min(startIdx + pageSize, filtered.length)}) / {filtered.length}

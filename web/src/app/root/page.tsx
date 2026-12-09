@@ -317,8 +317,8 @@ export default function RootDashboardPage() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4">
+      {/* Main Content — Full Width & Height */}
+      <main className="flex-1 w-full px-4 sm:px-5 py-4 flex flex-col gap-4 min-h-0">
         {banner && (
           <div
             className={`p-3.5 rounded-xl border text-xs sm:text-sm font-medium ${

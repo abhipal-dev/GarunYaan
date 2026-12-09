@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { ColumnDef, RowSelectionState } from '@tanstack/react-table';
-import { KeyRound, Copy, Check, Search, Plus, X, ArrowRightLeft } from 'lucide-react';
+import { KeyRound, Copy, Check, Plus, X, ArrowRightLeft } from 'lucide-react';
 import type { AuthUser, LicensedVehicle } from '@shared/types';
 import { DataTable } from '@/components/ui/DataTable';
 import { getStoredToken } from '@/lib/session';
@@ -26,7 +26,6 @@ export function TrackersManagementSection({
   t,
 }: TrackersManagementSectionProps) {
   const [selectedUserId, setSelectedUserId] = useState<string>(fleets[0]?.id || 'all');
-  const [userSearch, setUserSearch] = useState('');
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -43,16 +42,6 @@ export function TrackersManagementSection({
   const [moveTargetFleetId, setMoveTargetFleetId] = useState('');
 
   const selectedFleetUser = fleets.find((u) => u.id === selectedUserId) || null;
-
-  const filteredUsers = fleets.filter((u) => {
-    const q = userSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      u.username.toLowerCase().includes(q) ||
-      u.fleetName.toLowerCase().includes(q) ||
-      u.fullName.toLowerCase().includes(q)
-    );
-  });
 
   const scopedVehicles = useMemo(() => {
     if (!selectedFleetUser || selectedUserId === 'all') return vehicles;
@@ -194,7 +183,42 @@ export function TrackersManagementSection({
     }
   };
 
-  const columns: ColumnDef<LicensedVehicle, unknown>[] = [
+  // Left Pane: Sub-Users Table Columns
+  const userColumns: ColumnDef<AuthUser, unknown>[] = [
+    {
+      accessorKey: 'username',
+      header: 'Username',
+      cell: ({ row }) => {
+        const u = row.original;
+        const count = vehicles.filter((v) => v.fleetId === u.fleetId).length;
+        const isSelected = selectedUserId === u.id;
+        return (
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <span className="font-bold">
+                {u.username} ({count})
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  u.status === 'active'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-rose-100 text-rose-800'
+                }`}
+              >
+                {u.status === 'active' ? 'Active' : 'Suspended'}
+              </span>
+            </div>
+            <div className={`text-[11px] italic ${isSelected ? 'text-blue-100' : 'text-slate-500'}`}>
+              {u.fleetName}
+            </div>
+          </div>
+        );
+      },
+    },
+  ];
+
+  // Right Pane: Trackers Table Columns
+  const trackerColumns: ColumnDef<LicensedVehicle, unknown>[] = [
     {
       accessorKey: 'registrationNumber',
       header: 'Trackers',
@@ -229,9 +253,7 @@ export function TrackersManagementSection({
     {
       accessorKey: 'driverName',
       header: 'Driver',
-      cell: ({ row }) => (
-        <span className="text-xs text-slate-700">{row.original.driverName}</span>
-      ),
+      cell: ({ row }) => <span className="text-xs text-slate-700">{row.original.driverName}</span>,
     },
     {
       accessorKey: 'status',
@@ -263,9 +285,9 @@ export function TrackersManagementSection({
   ];
 
   return (
-    <div className="space-y-4">
-      {/* 3-Step Workflow Header Bar (matching Reference Image 3) */}
-      <div className="bg-white border border-slate-200 rounded-2xl px-6 py-3.5 shadow-xs flex items-center justify-between gap-4 overflow-x-auto text-xs font-bold">
+    <div className="flex-1 flex flex-col gap-4 min-h-0">
+      {/* 3-Step Workflow Header Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl px-6 py-3 shadow-xs flex items-center justify-between gap-4 overflow-x-auto text-xs font-bold shrink-0">
         <div className="flex items-center gap-2 text-[#1467e8] shrink-0">
           <span className="w-5 h-5 rounded-full bg-[#1467e8] text-white flex items-center justify-center text-[11px]">
             1
@@ -304,97 +326,60 @@ export function TrackersManagementSection({
         </div>
       </div>
 
-      {/* 2-Pane Split Layout: Left Users List + Right Trackers Table */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Pane: Sub-Users Selector */}
-        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
-            <h3 className="font-display font-bold text-sm text-[#102c4a]">Users</h3>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedUserId('all');
-                setRowSelection({});
-              }}
-              className={`text-[11px] font-bold cursor-pointer ${
-                selectedUserId === 'all' ? 'text-[#1467e8]' : 'text-slate-500 hover:text-[#102c4a]'
-              }`}
-            >
-              Show All ({vehicles.length})
-            </button>
-          </div>
-
-          <div className="p-3 border-b border-slate-200">
-            <div className="flex items-center rounded-lg border border-slate-300 overflow-hidden bg-white focus-within:border-[#1467e8]">
-              <input
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                placeholder="Search user..."
-                className="px-3 py-1.5 text-xs outline-none w-full"
-              />
-              <span className="px-2.5 py-1.5 bg-[#061a31] text-white">
-                <Search className="w-3.5 h-3.5" />
-              </span>
-            </div>
-          </div>
-
-          <div className="divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
-            {filteredUsers.map((u) => {
-              const userTrackerCount = vehicles.filter((v) => v.fleetId === u.fleetId).length;
-              const isSelected = selectedUserId === u.id;
-              return (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedUserId(u.id);
-                    setRowSelection({});
-                  }}
-                  className={`w-full text-left px-4 py-3 transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                    isSelected ? 'bg-blue-50 border-l-4 border-[#1467e8]' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs sm:text-sm text-[#102c4a] truncate">
-                        {u.username} ({userTrackerCount})
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          u.status === 'active'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-rose-100 text-rose-800'
-                        }`}
-                      >
-                        {u.status === 'active' ? 'Active' : 'Suspended'}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 italic truncate mt-0.5">
-                      {u.fleetName}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+      {/* 2-Pane Split Layout: Both Tables Stretch Full Window Height */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-0">
+        {/* Left Pane: Full-Height Users DataTable */}
+        <div className="lg:col-span-4 flex flex-col min-h-0">
+          <DataTable
+            title="Users"
+            data={fleets}
+            columns={userColumns}
+            getRowId={(u) => u.id}
+            compact
+            className="min-h-[calc(100vh-190px)]"
+            searchPlaceholder="Search user..."
+            activeRowId={selectedUserId === 'all' ? null : selectedUserId}
+            onRowClick={(u) => {
+              setSelectedUserId(u.id);
+              setRowSelection({});
+            }}
+            emptyText="No sub-users available."
+            topActions={
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedUserId('all');
+                  setRowSelection({});
+                }}
+                className={`text-[11px] font-bold cursor-pointer ${
+                  selectedUserId === 'all'
+                    ? 'text-[#1467e8] underline'
+                    : 'text-slate-500 hover:text-[#102c4a]'
+                }`}
+              >
+                All ({vehicles.length})
+              </button>
+            }
+          />
         </div>
 
-        {/* Right Pane: Scoped Trackers Table */}
-        <div className="lg:col-span-8">
+        {/* Right Pane: Full-Height Trackers DataTable */}
+        <div className="lg:col-span-8 flex flex-col min-h-0">
           <DataTable
             title={
               selectedFleetUser
                 ? `Trackers — ${selectedFleetUser.fleetName} (${selectedFleetUser.license.usedVehicles}/${selectedFleetUser.license.maxVehicles})`
-                : 'All Trackers'
+                : 'Trackers'
             }
             data={scopedVehicles}
-            columns={columns}
+            columns={trackerColumns}
             getRowId={(v) => v.vehicleId}
+            className="min-h-[calc(100vh-190px)]"
             searchPlaceholder={`${t('SEARCH', 'Search')} plate, pairing code, driver...`}
             selectable
             rowSelection={rowSelection}
             onRowSelectionChange={setRowSelection}
-            emptyText="No trackers in this user workspace yet."
+            emptyText="No data available in table"
             topActions={
               <>
                 <button

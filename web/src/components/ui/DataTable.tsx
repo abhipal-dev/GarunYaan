@@ -28,6 +28,8 @@ interface DataTableProps<TData> {
   onRowClick?: (row: TData) => void;
   topActions?: React.ReactNode;
   emptyText?: string;
+  compact?: boolean;
+  className?: string;
 }
 
 export function DataTable<TData>({
@@ -44,6 +46,8 @@ export function DataTable<TData>({
   onRowClick,
   topActions,
   emptyText = 'No records found.',
+  compact = false,
+  className = 'min-h-[calc(100vh-120px)]',
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState('');
@@ -108,17 +112,19 @@ export function DataTable<TData>({
   const selectedCount = Object.keys(rowSelection).filter((k) => rowSelection[k]).length;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+    <div
+      className={`bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col w-full flex-1 ${className}`}
+    >
       {/* Top Bar */}
       {(title || topActions) && (
-        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <h2 className="font-display font-bold text-base text-[#102c4a]">{title}</h2>
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold">{topActions}</div>
         </div>
       )}
 
       {/* Records + Search Strip */}
-      <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
         <div className="flex items-center gap-2 text-slate-600">
           <span>Records</span>
           <select
@@ -139,7 +145,9 @@ export function DataTable<TData>({
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.target.value)}
             placeholder={searchPlaceholder}
-            className="px-3 py-1.5 text-xs text-[#102c4a] outline-none w-48 sm:w-64"
+            className={`px-3 py-1.5 text-xs text-[#102c4a] outline-none ${
+              compact ? 'w-32 sm:w-40' : 'w-44 sm:w-64'
+            }`}
           />
           <span className="px-2.5 py-1.5 bg-[#061a31] text-white flex items-center justify-center">
             <Search className="w-3.5 h-3.5" />
@@ -147,8 +155,8 @@ export function DataTable<TData>({
         </div>
       </div>
 
-      {/* Table Body */}
-      <div className="overflow-x-auto">
+      {/* Scrollable Table Body stretches to fill all remaining window height */}
+      <div className="flex-1 overflow-auto">
         <table className="w-full text-left text-xs sm:text-sm">
           <thead className="bg-[#e8effc] border-b border-slate-200 text-xs font-bold text-[#102c4a]">
             {table.getHeaderGroups().map((headerGroup) => (
@@ -213,8 +221,8 @@ export function DataTable<TData>({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      <div className="px-5 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+      {/* Pagination Footer pinned cleanly at bottom */}
+      <div className="mt-auto px-4 py-2.5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 shrink-0">
         <div className="space-x-3">
           <span>
             Showing ({totalFiltered === 0 ? 0 : pageIndex * pageSize + 1} -{' '}

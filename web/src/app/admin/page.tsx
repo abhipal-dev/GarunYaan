@@ -139,7 +139,7 @@ export default function AdminDashboardPage() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <main className="flex-1 w-full px-4 sm:px-5 py-4 flex flex-col gap-4 min-h-0">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
             <div className="text-xs font-semibold uppercase text-slate-500">Your Sub-User Slots</div>

@@ -166,7 +166,7 @@ export function UserManagementSection({
   ];
 
   return (
-    <>
+    <div className="flex-1 flex flex-col min-h-0">
       <DataTable
         title={t('USER_MANAGEMENT', 'Users')}
         data={users}
@@ -221,6 +221,6 @@ export function UserManagementSection({
         }}
         onError={(err) => onMessage(err, true)}
       />
-    </>
+    </div>
   );
 }
