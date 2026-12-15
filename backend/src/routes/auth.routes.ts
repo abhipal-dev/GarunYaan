@@ -3,6 +3,13 @@ import { loginSchema, signupSchema } from '../schemas/auth.schema.js';
 import { authStore } from '../services/authStore.js';
 
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
+  const failures = new Map<string, { count: number; until: number }>();
+  app.post('/v1/auth/logout', async (request, reply) => {
+    authStore.logout(request.headers.authorization?.slice(7) || '');
+    reply.header('Set-Cookie', 'gy=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+    return { ok: true };
+  });
+
   app.post('/v1/auth/signup', async (request, reply) => {
     const parsed = signupSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -15,8 +22,10 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(409).send({ error: result.error });
     }
 
+    const browser = Boolean(request.headers.origin);
+    if (browser) reply.header('Set-Cookie', 'gy=' + result.token + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400' + (request.protocol === 'https' ? '; Secure' : ''));
     return reply.status(201).send({
-      token: result.token,
+      token: browser ? undefined : result.token,
       user: result.user,
     });
   });
@@ -28,13 +37,20 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(422).send({ error: firstIssue });
     }
 
+    const tries = failures.get(request.ip);
+    const limit = tries && tries.until > Date.now() ? tries : { count: 0, until: Date.now() + 60000 };
+    if (limit.count >= 10) return reply.status(429).send({ error: 'Wait one minute before trying again.' });
     const result = authStore.login(parsed.data.identifier, parsed.data.password);
     if (!result.ok) {
+      limit.count++;
+      failures.set(request.ip, limit);
       return reply.status(401).send({ error: result.error });
     }
 
+    const browser = Boolean(request.headers.origin);
+    if (browser) reply.header('Set-Cookie', 'gy=' + result.token + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400' + (request.protocol === 'https' ? '; Secure' : ''));
     return reply.status(200).send({
-      token: result.token,
+      token: browser ? undefined : result.token,
       user: result.user,
     });
   });

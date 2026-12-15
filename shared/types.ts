@@ -33,7 +33,17 @@ export interface LicenseQuota {
   validUntil?: string;
 }
 
-export interface TelemetryPoint {
+interface FixDetails {
+  altitudeM?: number;
+  verticalAccuracyM?: number;
+  speedAccuracyKmh?: number;
+  headingAccuracyDeg?: number;
+  hasHeading?: boolean;
+  hasSpeed?: boolean;
+  powerSave?: boolean;
+}
+
+export interface TelemetryPoint extends FixDetails {
   clientPointId: string;
   vehicleId: string;
   deviceId: string;
@@ -55,7 +65,9 @@ export interface TelemetryBatchPayload {
   points: TelemetryPoint[];
 }
 
-export interface VehicleLiveState {
+export interface VehicleLiveState extends FixDetails {
+  accuracyM?: number;
+  motionState?: MotionState;
   vehicleId: string;
   fleetId: string;
   registrationNumber: string;
@@ -84,6 +96,7 @@ export interface AuthUser {
   id: string;
   username: string;
   fullName: string;
+  avatar?: string;
   country: string;
   dialCode: string;
   phone: string;
@@ -116,6 +129,7 @@ export interface LicensedVehicle {
   vehicleLabel: string;
   driverName: string;
   driverPhone: string;
+  paired?: boolean;
   pairingCode: string;
   status: 'active' | 'inactive';
   createdAt: string;

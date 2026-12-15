@@ -1,19 +1,11 @@
 import type { WebSocket } from 'ws';
 import type { VehicleLiveState, WebSocketLiveEvent } from '../../../shared/types.js';
 
-/**
- * Room-based WebSocket broadcast hub for live vehicle telemetry.
- */
 class LiveHub {
-  private rooms = new Map<string, Set<WebSocket>>();
+  private clients = new Map<WebSocket, (vehicleId: string) => boolean>();
 
-  subscribe(fleetId: string, socket: WebSocket): () => void {
-    if (!this.rooms.has(fleetId)) {
-      this.rooms.set(fleetId, new Set());
-    }
-    const clients = this.rooms.get(fleetId)!;
-    clients.add(socket);
-
+  subscribe(fleetId: string, socket: WebSocket, canView: (vehicleId: string) => boolean): () => void {
+    this.clients.set(socket, canView);
     const welcome: WebSocketLiveEvent = {
       type: 'connected',
       fleetId,
@@ -23,12 +15,7 @@ class LiveHub {
       socket.send(JSON.stringify(welcome));
     }
 
-    return () => {
-      clients.delete(socket);
-      if (clients.size === 0) {
-        this.rooms.delete(fleetId);
-      }
-    };
+    return () => this.clients.delete(socket);
   }
 
   broadcastVehicleUpdate(vehicle: VehicleLiveState): void {
@@ -40,13 +27,9 @@ class LiveHub {
     };
     const serialized = JSON.stringify(payload);
 
-    for (const roomKey of [vehicle.fleetId, 'all']) {
-      const clients = this.rooms.get(roomKey);
-      if (!clients) continue;
-      for (const client of clients) {
-        if (client.readyState === client.OPEN) {
-          client.send(serialized);
-        }
+    for (const [client, canView] of this.clients) {
+      if (client.readyState === client.OPEN && canView(vehicle.vehicleId)) {
+        client.send(serialized);
       }
     }
   }

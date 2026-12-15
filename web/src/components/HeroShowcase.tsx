@@ -30,7 +30,7 @@ const SLIDES: ShowcaseSlide[] = [
     tag: 'Web Dispatch Console',
     title: 'Live Expressway & Hub Visibility',
     caption:
-      'Track Tata Ace, Eicher cargo trucks, and city vans directly from any browser alongside active driver duty status.',
+      'Track Tata Ace, Eicher cargo trucks, and city vans directly from any browser alongside GPS freshness.',
     image: '/images/hero-fleet-showcase.jpg',
     metricLabel: 'Route Corridor',
     metricValue: 'Agra -> Yamuna Expy',
@@ -38,10 +38,10 @@ const SLIDES: ShowcaseSlide[] = [
   },
   {
     id: 'driver-cab',
-    tag: 'Driver Android Beacon',
+    tag: 'Android Beacon',
     title: '30-Second Phone Pairing',
     caption:
-      'Drivers enter a 6-digit code in the app once and toggle Start Shift—no OBD box, wiring, or extra SIM card.',
+      'Pair an Android phone with your vehicle using a six-digit code. Start and stop tracking on the phone.',
     image: '/images/cards/driver-phone.jpg',
     metricLabel: 'Battery Impact',
     metricValue: '< 4% per hour',
@@ -91,8 +91,8 @@ export function HeroShowcase() {
 
         {/* Clean Top Badge & Slide Controls */}
         <div className="absolute inset-x-0 top-0 p-3.5 sm:p-4 flex items-center justify-between gap-2 bg-gradient-to-b from-[#041226]/70 via-[#041226]/25 to-transparent">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/92 backdrop-blur-md text-[11px] font-bold text-[#0B1633] shadow-sm">
-            <img src="/images/garunyaan-mark.png" alt="" className="h-4 w-auto object-contain" />
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white backdrop-blur-md text-[11px] font-bold text-[#0B1633] shadow-sm">
+            <img src="/images/garunyaan-mark.svg" alt="" className="h-5 w-auto object-contain" />
             <span>{current.tag}</span>
           </div>
 

@@ -25,8 +25,8 @@ const ACTION_ITEMS: ActionItem[] = [
   {
     id: 'dispatch',
     icon: 'dispatch',
-    title: 'Coordinate Field Drivers',
-    desc: 'Pair any Android driver phone in 30 seconds using a 6-digit code, monitor duty status, and assign routes with zero wiring.',
+    title: 'Connect a vehicle',
+    desc: 'Pair a phone with a six-digit code, then follow the vehicle on the map.',
     highlight: '30-second QR or 6-digit phone pairing',
   },
   {
@@ -40,7 +40,7 @@ const ACTION_ITEMS: ActionItem[] = [
     id: 'costs',
     icon: 'costs',
     title: 'Eliminate Tracker Hardware Bills',
-    desc: 'Cut OBD-II box costs, SIM renewals, and workshop installation downtime—start running trucks cleanly from driver phones.',
+    desc: 'Cut OBD-II box costs, SIM renewals, and workshop installation downtime—start running trucks cleanly from Android phones.',
     highlight: 'Zero hardware capex per vehicle',
   },
   {
@@ -53,9 +53,9 @@ const ACTION_ITEMS: ActionItem[] = [
   {
     id: 'compliance',
     icon: 'compliance',
-    title: 'Protect Driver Off-Duty Privacy',
-    desc: 'Clear Start Shift and End Shift controls stop background GPS when drivers go home, earning driver adoption and Play Store compliance.',
-    highlight: 'Transparent On-Duty / Off-Duty switch',
+    title: 'Control location recording',
+    desc: 'Start and stop location recording on the phone. A persistent notification shows when GPS is running.',
+    highlight: 'Visible tracking controls',
   },
 ];
 

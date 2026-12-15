@@ -1,11 +1,13 @@
 'use client';
+import { loginPath } from '@/lib/preferences';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BrandLogo } from '@/components/BrandLogo';
+import { AccountLayout } from '@/components/AccountLayout';
+import { Eye, EyeOff } from 'lucide-react';
 import { CountryPhoneField } from '@/components/CountryPhoneField';
-import { saveSession } from '@/lib/session';
+import { apiFetch } from '@/lib/session';
 import type { AuthResponse } from '@shared/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -17,6 +19,7 @@ export default function SignupPage() {
   const [username, setUsername] = useState('');
   const [country, setCountry] = useState('IN');
   const [phone, setPhone] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -36,7 +39,7 @@ export default function SignupPage() {
         password,
       };
 
-      const res = await fetch(`${API_BASE}/v1/auth/signup`, {
+      const res = await apiFetch(`${API_BASE}/v1/auth/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -49,8 +52,7 @@ export default function SignupPage() {
       }
 
       const auth = data as AuthResponse;
-      saveSession(auth.token, auth.user);
-      router.push('/fleet');
+      router.push(loginPath(auth.user));
     } catch {
       setError('Cannot reach server. Make sure the backend is running on port 4000.');
     } finally {
@@ -59,120 +61,115 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f8fd] flex flex-col justify-between p-4 sm:p-6">
-      <div className="max-w-md w-full mx-auto pt-8 sm:pt-12 space-y-6">
-        <div className="text-center">
-          <Link href="/">
-            <BrandLogo />
-          </Link>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
-          <div className="space-y-1">
-            <h1 className="font-display text-2xl font-bold text-[#102c4a]">
-              Create your fleet account
-            </h1>
-            <p className="text-sm text-slate-600">
-              Includes 1 vehicle license free. Log in with username or saved mobile number.
-            </p>
-          </div>
-
-          {error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="fullName" className="block text-xs font-semibold text-slate-700">
-                Your Name
-              </label>
-              <input
-                id="fullName"
-                type="text"
-                required
-                placeholder="e.g. Rajesh Sharma"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#102c4a] rounded-lg border border-slate-300 focus:border-[#1467e8] outline-none bg-white"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="fleetName" className="block text-xs font-semibold text-slate-700">
-                Fleet or Business Name
-              </label>
-              <input
-                id="fleetName"
-                type="text"
-                required
-                placeholder="e.g. Sharma Transport"
-                value={fleetName}
-                onChange={(e) => setFleetName(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#102c4a] rounded-lg border border-slate-300 focus:border-[#1467e8] outline-none bg-white"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="username" className="block text-xs font-semibold text-slate-700">
-                Username
-              </label>
-              <input
-                id="username"
-                type="text"
-                required
-                placeholder="e.g. sharma_transport"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#102c4a] rounded-lg border border-slate-300 focus:border-[#1467e8] outline-none bg-white"
-              />
-            </div>
-
-            <CountryPhoneField
-              country={country}
-              onCountryChange={setCountry}
-              phone={phone}
-              onPhoneChange={setPhone}
-            />
-
-            <div className="space-y-1.5">
-              <label htmlFor="password" className="block text-xs font-semibold text-slate-700">
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                required
-                minLength={6}
-                placeholder="Minimum 6 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm text-[#102c4a] rounded-lg border border-slate-300 focus:border-[#1467e8] outline-none bg-white"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-[#FF7A00] hover:bg-[#EA580C] disabled:opacity-60 text-white text-sm font-bold transition-colors cursor-pointer"
-            >
-              {loading ? 'Creating account...' : 'Start Free Account'}
-            </button>
-          </form>
-
-          <div className="pt-2 border-t border-slate-100 text-center text-xs text-slate-600">
-            Already have an account?{' '}
-            <Link href="/login" className="font-semibold text-[#EA580C] hover:underline">
-              Log in
-            </Link>
-          </div>
-        </div>
+    <AccountLayout signup>
+      <div className="space-y-2">
+        <h1 className="font-display text-3xl font-bold text-ink">Create your fleet account</h1>
+        <p className="text-sm text-subtle">
+          Start with one vehicle. You can pair the phone after signup.
+        </p>
       </div>
 
-      <footer className="text-center text-xs text-slate-500 pt-8">
-        <Link href="/privacy" className="hover:text-[#0B1633]">Privacy Policy</Link>
-      </footer>
-    </div>
+      {error && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <label htmlFor="fullName" className="block text-xs font-semibold text-ink">
+            Your Name
+          </label>
+          <input
+            id="fullName"
+            type="text"
+            required
+            placeholder="e.g. Rajesh Sharma"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className="w-full px-3 py-2.5 text-sm text-ink rounded-lg border border-line focus:border-primary outline-none bg-surface"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="fleetName" className="block text-xs font-semibold text-ink">
+            Fleet or Business Name
+          </label>
+          <input
+            id="fleetName"
+            type="text"
+            required
+            placeholder="e.g. Sharma Transport"
+            value={fleetName}
+            onChange={(e) => setFleetName(e.target.value)}
+            className="w-full px-3 py-2.5 text-sm text-ink rounded-lg border border-line focus:border-primary outline-none bg-surface"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="username" className="block text-xs font-semibold text-ink">
+            Username
+          </label>
+          <input
+            id="username"
+            type="text"
+            required
+            placeholder="e.g. sharma_transport"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            className="w-full px-3 py-2.5 text-sm text-ink rounded-lg border border-line focus:border-primary outline-none bg-surface"
+          />
+        </div>
+
+        <CountryPhoneField
+          country={country}
+          onCountryChange={setCountry}
+          phone={phone}
+          onPhoneChange={setPhone}
+        />
+
+        <div className="space-y-1.5">
+          <label htmlFor="password" className="block text-xs font-semibold text-ink">
+            Password
+          </label>
+          <div className="relative">
+            <input
+              id="password"
+              autoComplete="new-password"
+              type={showPassword ? 'text' : 'password'}
+              required
+              minLength={6}
+              placeholder="Minimum 6 characters"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full pr-12 px-3 py-2.5 text-sm text-ink rounded-lg border border-line focus:border-primary outline-none bg-surface"
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute inset-y-0 right-1 px-3 text-subtle hover:text-primary"
+            >
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full py-3 rounded-xl shadow-sm bg-primary hover:brightness-95 disabled:opacity-60 text-on-primary text-sm font-bold transition-colors cursor-pointer"
+        >
+          {loading ? 'Creating account...' : 'Create account'}
+        </button>
+      </form>
+
+      <div className="pt-2 border-t border-line text-center text-xs text-subtle">
+        Already have an account?{' '}
+        <Link href="/login" className="font-semibold text-primary hover:underline">
+          Log in
+        </Link>
+      </div>
+    </AccountLayout>
   );
 }

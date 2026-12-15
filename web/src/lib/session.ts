@@ -1,31 +1,32 @@
+import { activateAccount, preferenceId } from './preferences';
 import type { AuthUser } from '@shared/types';
 
-const TOKEN_KEY = 'garunyaan_token';
-const USER_KEY = 'garunyaan_user';
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
-export function saveSession(token: string, user: AuthUser): void {
-  if (typeof window === 'undefined') return;
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+export async function apiFetch(url: string, init?: RequestInit) {
+  const res = await fetch(url, { ...init, credentials: 'include', cache: 'no-store' });
+  if (res.status === 401 && !url.endsWith('/auth/login')) window.location.replace('/login');
+  return res;
 }
 
-export function getStoredUser(): AuthUser | null {
-  if (typeof window === 'undefined') return null;
+export async function currentUser(): Promise<AuthUser | null> {
   try {
-    const raw = localStorage.getItem(USER_KEY);
-    return raw ? (JSON.parse(raw) as AuthUser) : null;
+    localStorage.removeItem('garunyaan_token');
+    localStorage.removeItem('garunyaan_user');
+  } catch {
+    /* Cookie authentication works without local storage. */
+  }
+  try {
+    const response = await apiFetch(API_BASE + '/v1/auth/me');
+    const user = response.ok ? (await response.json()).user : null;
+    if (user && preferenceId() !== user.id) activateAccount(user.id, user.speedUnit);
+    return user;
   } catch {
     return null;
   }
 }
 
-export function getStoredToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function clearSession(): void {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+export function clearSession() {
+  activateAccount('public');
+  return apiFetch(API_BASE + '/v1/auth/logout', { method: 'POST', keepalive: true });
 }

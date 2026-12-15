@@ -1,42 +1,27 @@
-import React from 'react';
+﻿const sizes = {
+  sm: 'w-32',
+  md: 'w-36 sm:w-44',
+  lg: 'w-56 sm:w-64',
+};
 
-export function BrandLogo({
-  dark = false,
-  pill = false,
-  size = 'md',
-}: {
+export function BrandLogo({ dark = false, size = 'md', compact = false }: {
   dark?: boolean;
-  pill?: boolean;
-  size?: 'sm' | 'md' | 'lg';
+  size?: keyof typeof sizes;
+  compact?: boolean;
 }) {
-  const markSize = size === 'lg' ? 'h-9 w-auto' : size === 'sm' ? 'h-6 w-auto' : 'h-8 w-auto';
-  const textSize =
-    size === 'lg' ? 'text-xl' : size === 'sm' ? 'text-base' : 'text-[19px]';
-
-  const content = (
-    <span className="inline-flex items-center gap-2.5 select-none">
+  return (
+    <span className="inline-flex shrink-0 items-center align-middle select-none">
+      {compact && (
+        <img src="/images/garunyaan-icon.svg" alt="GarunYaan" width={38} height={38}
+          className="sm:hidden rounded-[23%] ring-1 ring-white/20" />
+      )}
       <img
-        src="/images/garunyaan-mark.png"
-        alt=""
-        className={`${markSize} object-contain shrink-0`}
+        src={dark ? '/images/garunyaan-logo-dark.svg' : '/images/garunyaan-logo-light.svg'}
+        alt="GarunYaan"
+        width={1374}
+        height={334}
+        className={`h-auto ${sizes[size]} ${compact ? 'hidden sm:block' : 'block'}`}
       />
-      <span
-        className={`font-display font-extrabold ${textSize} tracking-[-0.03em] leading-none ${
-          dark && !pill ? 'text-white' : 'text-[#0B1633]'
-        }`}
-      >
-        Garun<span className="text-[#FF7A00]">Yaan</span>
-      </span>
     </span>
   );
-
-  if (pill) {
-    return (
-      <span className="inline-flex items-center px-3.5 py-2 rounded-lg bg-white shadow-sm">
-        {content}
-      </span>
-    );
-  }
-
-  return content;
 }

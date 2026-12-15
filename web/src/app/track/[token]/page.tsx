@@ -1,22 +1,11 @@
-import LiveFleetMap from '@/components/LiveFleetMap';
+import { BrandLogo } from '@/components/BrandLogo';
 
-export default async function PublicShareTrackPage({
-  params,
-}: {
-  params: Promise<{ token: string }>;
-}) {
-  const { token } = await params;
+export default function PublicShareTrackPage() {
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 max-w-6xl mx-auto space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-        <div>
-          <h1 className="text-lg font-bold">
-            Garun<span className="text-orange-500">Yaan</span> Live Share
-          </h1>
-          <p className="text-xs text-slate-400 font-mono">Share Token: {token}</p>
-        </div>
-      </div>
-      <LiveFleetMap />
-    </div>
+    <main className="min-h-screen bg-[#06142f] text-slate-100 p-8">
+      <BrandLogo dark size="lg" />
+      <h1 className="mt-8 text-xl font-bold">Live Share</h1>
+      <p className="mt-2 text-slate-300">Public tracking is unavailable in this local demo.</p>
+    </main>
   );
 }

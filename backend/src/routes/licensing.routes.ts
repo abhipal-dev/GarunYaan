@@ -1,3 +1,4 @@
+import { paired } from '../services/devices.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AuthUser } from '../../../shared/types.js';
 import {
@@ -98,7 +99,8 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
   app.get('/v1/vehicles', async (request, reply) => {
     const actor = getAuthenticatedActor(request);
     if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
-    return reply.status(200).send(authStore.listVehiclesForActor(actor));
+    const result = authStore.listVehiclesForActor(actor);
+    return { ...result, vehicles: result.vehicles.map(v => ({ ...v, paired: paired(v.vehicleId) })) };
   });
 
   app.post('/v1/vehicles', async (request, reply) => {

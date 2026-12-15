@@ -19,10 +19,9 @@ interface VehicleSample {
   plate: string;
   vehicleType: string;
   corridor: string;
-  driver: string;
   speedKmh: number;
   batteryPct: number;
-  duty: 'On Duty' | 'Depot Halt';
+  duty: 'Tracking' | 'Depot Halt';
   queuedPoints: number;
   etaText: string;
   photo: string;
@@ -36,16 +35,15 @@ const VEHICLES: VehicleSample[] = [
     plate: 'UP-80-GY-1042',
     vehicleType: 'Tata Ace Gold · Agra Depot',
     corridor: 'Agra Hub -> Mathura -> Okhla Phase II',
-    driver: 'Ramesh Yadav',
     speedKmh: 58,
     batteryPct: 84,
-    duty: 'On Duty',
+    duty: 'Tracking',
     queuedPoints: 0,
     etaText: '18 min to Okhla Gate',
     photo: '/images/cards/realtime-highway.jpg',
     shareToken: 'gy-live-up80-okhla',
     checkpoints: [
-      { time: '06:15', place: 'Agra Sikandra Hub', state: 'Shift Started' },
+      { time: '06:15', place: 'Agra Sikandra Hub', state: 'Tracking started' },
       { time: '07:42', place: 'Yamuna Expy KM 78', state: '58 km/h Live' },
       { time: '08:19', place: 'Jewar Toll Plaza', state: '4G Buffered · Synced' },
       { time: '09:05', place: 'Delhi Okhla Gate', state: 'ETA 18 min' },
@@ -56,10 +54,9 @@ const VEHICLES: VehicleSample[] = [
     plate: 'DL-1C-BY-4409',
     vehicleType: 'Campus Bus #14 · South Delhi',
     corridor: 'Vasant Kunj -> RK Puram -> Campus Gate',
-    driver: 'Suresh Tiwari',
     speedKmh: 34,
     batteryPct: 91,
-    duty: 'On Duty',
+    duty: 'Tracking',
     queuedPoints: 0,
     etaText: '9 min to Campus Gate',
     photo: '/images/cards/school-bus.jpg',
@@ -76,10 +73,9 @@ const VEHICLES: VehicleSample[] = [
     plate: 'MH-04-DK-8821',
     vehicleType: 'Eicher 14ft · Lonavala Ghat',
     corridor: 'Pune Chakan -> Khalapur -> Nhava Sheva',
-    driver: 'Mahesh Shinde',
     speedKmh: 46,
     batteryPct: 77,
-    duty: 'On Duty',
+    duty: 'Tracking',
     queuedPoints: 6,
     etaText: '42 min to Container Terminal',
     photo: '/images/cards/offline-highway.jpg',
@@ -96,8 +92,8 @@ const VEHICLES: VehicleSample[] = [
 const WORKFLOW_STEPS = [
   {
     num: '01',
-    title: 'Detect Movement on Shift',
-    desc: 'Capture GPS coordinates, speed, heading, and charging telemetry every 5 seconds only while the driver is On Duty.',
+    title: 'Track vehicle movement',
+    desc: 'Capture GPS coordinates, speed, heading, and charging telemetry while tracking is enabled.',
     view: 'telemetry' as const,
   },
   {
@@ -117,9 +113,9 @@ const WORKFLOW_STEPS = [
 const FEATURE_PILLS = [
   { label: 'Offline SQLite Queue', stepIdx: 1 },
   { label: 'Route Playback', stepIdx: 0 },
-  { label: 'Driver Duty Mode', stepIdx: 0 },
+  { label: 'Vehicle Beacon', stepIdx: 0 },
   { label: 'Geofence Alerts', stepIdx: 2 },
-  { label: 'WhatsApp Live Share', stepIdx: 2 },
+  { label: 'Planned sharing', stepIdx: 2 },
 ];
 
 export function OperationsPreview() {
@@ -276,7 +272,7 @@ export function OperationsPreview() {
               <div className="absolute bottom-3.5 left-4 right-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2 text-white">
                 <div>
                   <div className="text-[11px] uppercase tracking-wider text-sky-200 font-semibold">
-                    Driver: {vehicle.driver} · Phone Battery {vehicle.batteryPct}%
+                    Phone battery {vehicle.batteryPct}%
                   </div>
                   <div className="font-display font-bold text-lg">{vehicle.corridor}</div>
                 </div>

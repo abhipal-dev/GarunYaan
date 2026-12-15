@@ -1,25 +1,13 @@
-import Fastify from 'fastify';
-import cors from '@fastify/cors';
-import websocket from '@fastify/websocket';
-import { registerAuthRoutes } from './routes/auth.routes.js';
-import { registerI18nRoutes } from './routes/i18n.routes.js';
-import { registerLicensingRoutes } from './routes/licensing.routes.js';
-import { registerTelemetryRoutes } from './routes/telemetry.routes.js';
+import { createApp } from './app.js';
 
 const PORT = Number(process.env.PORT || 4000);
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 
 async function bootstrap() {
-  const app = Fastify({ logger: true });
-
-  await app.register(cors, { origin: true });
-  await app.register(websocket);
-  await app.register(registerAuthRoutes);
-  await app.register(registerI18nRoutes);
-  await app.register(registerLicensingRoutes);
-  await app.register(registerTelemetryRoutes);
-
+  const app = await createApp(process.env.GY_DATA_DIR, true);
   await app.listen({ port: PORT, host: HOST });
+  process.once('SIGINT', () => void app.close());
+  process.once('SIGTERM', () => void app.close());
   app.log.info(`GarunYaan backend listening on http://${HOST}:${PORT}`);
 }
 

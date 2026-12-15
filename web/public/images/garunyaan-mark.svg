@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="460" height="334" viewBox="0 0 460 334">
+  <defs>
+    <linearGradient id="plume" x2="0%" y2="100%"><stop offset="0" stop-color="#1479b6"/><stop offset="0.3333333333333333" stop-color="#203996"/><stop offset="0.6666666666666666" stop-color="#271865"/><stop offset="1" stop-color="#3545a8"/></linearGradient>
+    <linearGradient id="sky" x2="0%" y2="100%"><stop offset="0" stop-color="#25cdf0"/><stop offset="0.5" stop-color="#157bb1"/><stop offset="1" stop-color="#3936a8"/></linearGradient>
+    <linearGradient id="sun" x2="0%" y2="100%"><stop offset="0" stop-color="#e6ae46"/><stop offset="0.5" stop-color="#ffe78c"/><stop offset="1" stop-color="#d29536"/></linearGradient>
+    <linearGradient id="night" x2="85%" y2="100%"><stop offset="0" stop-color="#1079bd"/><stop offset="0.5" stop-color="#163c78"/><stop offset="1" stop-color="#19174f"/></linearGradient>
+    <g id="wing">
+  <path fill="url(#plume)" d="M0 20Q46 62 150 111L165 118Q180 148 198 147Q208 147 210 135L215 101L229 75V118L216 152L229 205V332L213 315L222 255L207 308L193 293L211 241L187 287L175 271Q208 230 203 221Q197 199 155 209L173 194Q124 225 95 197L165 178L100 184Q75 185 51 154L148 161L69 146Q33 141 17 94L136 136L53 98Q8 82 0 20Z"/>
+  <path fill="url(#sun)" d="M87 68Q103 83 150 105Q159 109 163 116Q173 139 196 161Q220 181 221 243Q216 195 192 173Q165 151 155 122Q106 98 87 68Z"/>
+  <path fill="url(#sun)" d="M229 75L212 123L204 120Q215 94 229 75ZM144 130Q157 172 198 191Q160 166 144 130ZM145 221L156 218Q164 239 178 252Q157 242 145 221Z"/>
+  <path fill="url(#sky)" d="M0 20Q45 61 151 112L120 97Q20 69 0 20ZM17 94L135 135L143 148Q45 123 17 94ZM51 154L149 160L158 168Q78 176 51 154ZM95 197L165 178L174 183Q123 208 95 197Z"/>
+  <path fill="#71ecff" opacity=".7" d="M26 52Q54 78 113 103Q50 70 26 52Z"/>
+  <path fill="url(#sky)" d="M151 96Q171 75 197 44L163 102ZM196 74L229 0V50Z"/>
+</g>
+  </defs>
+
+  <g transform="translate(1 1)">
+    <use xlink:href="#wing"/><use xlink:href="#wing" transform="translate(458 0) scale(-1 1)"/>
+    <path fill="#201969" opacity=".36" d="M229 0L262 74L229 50ZM229 75L248 124L229 118ZM229 205V332L245 315Z"/>
+  </g>
+
+</svg>

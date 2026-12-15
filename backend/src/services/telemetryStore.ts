@@ -36,7 +36,7 @@ class TelemetryStore {
       heading: 45,
       batteryPct: 86,
       isCharging: true,
-      isMock: false,
+      isMock: true,
       onDuty: true,
       status: 'idle',
       lastSeenAt: new Date().toISOString(),
@@ -54,11 +54,24 @@ class TelemetryStore {
       heading: 330,
       batteryPct: 72,
       isCharging: false,
-      isMock: false,
+      isMock: true,
       onDuty: true,
       status: 'moving',
       lastSeenAt: new Date().toISOString(),
     });
+  }
+
+  snapshot() {
+    return { live: [...this.latestVehicles], routes: [...this.routeHistory] };
+  }
+
+  restore(state: ReturnType<TelemetryStore['snapshot']>) {
+    this.latestVehicles = new Map(state.live);
+    this.routeHistory = new Map(state.routes);
+    this.seenPointIds.clear();
+    for (const [id, points] of state.routes) {
+      for (const pt of points) this.seenPointIds.add(JSON.stringify([id, pt.deviceId, pt.clientPointId]));
+    }
   }
 
   registerVehicle(input: {
@@ -90,10 +103,14 @@ class TelemetryStore {
 
   removeVehicle(vehicleId: string): void {
     this.latestVehicles.delete(vehicleId);
+    for (const pt of this.getVehicleRoute(vehicleId)) {
+      this.seenPointIds.delete(JSON.stringify([vehicleId, pt.deviceId, pt.clientPointId]));
+    }
     this.routeHistory.delete(vehicleId);
   }
 
   ingestBatch(vehicleId: string, points: TelemetryPoint[]): {
+    rejectedIds: string[];
     accepted: number;
     rejected: number;
     duplicates: number;
@@ -108,47 +125,52 @@ class TelemetryStore {
     }
     const history = this.routeHistory.get(vehicleId)!;
 
+    const previousLatest = history.at(-1);
     let accepted = 0;
+    const rejectedIds: string[] = [];
     let rejected = 0;
     let duplicates = 0;
 
     for (const pt of sorted) {
-      if (this.seenPointIds.has(pt.clientPointId)) {
+      const key = JSON.stringify([vehicleId, pt.deviceId, pt.clientPointId]);
+      if (this.seenPointIds.has(key)) {
         duplicates++;
         continue;
       }
 
       // Drop null-island (0,0) and wildly inaccurate cell-tower fixes (> 100m)
-      if ((pt.lat === 0 && pt.lng === 0) || pt.accuracyM > 100) {
+      if ((pt.lat === 0 && pt.lng === 0) || pt.accuracyM > 100 || Date.parse(pt.recordedAt) > Date.now() + 30000) {
+        rejectedIds.push(pt.clientPointId);
         rejected++;
         continue;
       }
 
       // Drop impossible GPS spikes (> 220 km/h between consecutive points)
-      const prev = history[history.length - 1];
-      if (prev) {
-        const dtHours =
-          (new Date(pt.recordedAt).getTime() - new Date(prev.recordedAt).getTime()) / 3600000;
-        if (dtHours > 0) {
-          const distKm = haversineKm(prev.lat, prev.lng, pt.lat, pt.lng);
-          if (distKm / dtHours > 220) {
-            rejected++;
-            continue;
-          }
-        }
+      const time = Date.parse(pt.recordedAt);
+      let index = history.length;
+      while (index && Date.parse(history[index - 1].recordedAt) > time) index--;
+      const impossible = [history[index - 1], history[index]].some(neighbor => {
+        if (!neighbor || neighbor.deviceId !== pt.deviceId) return false;
+        const hours = Math.abs(time - Date.parse(neighbor.recordedAt)) / 3600000;
+        return haversineKm(neighbor.lat, neighbor.lng, pt.lat, pt.lng) > 220 * hours;
+      });
+      if (impossible) {
+        rejectedIds.push(pt.clientPointId);
+        rejected++;
+        continue;
       }
-
-      this.seenPointIds.add(pt.clientPointId);
-      history.push(pt);
+      this.seenPointIds.add(key);
+      history.splice(index, 0, pt);
       if (history.length > 2000) {
-        history.shift();
+        const dropped = history.shift()!;
+        this.seenPointIds.delete(JSON.stringify([vehicleId, dropped.deviceId, dropped.clientPointId]));
       }
       accepted++;
     }
 
     const newest = history[history.length - 1];
-    if (!newest) {
-      return { accepted, rejected, duplicates, latest: null };
+    if (!newest || newest === previousLatest) {
+      return { rejectedIds, accepted, rejected, duplicates, latest: null };
     }
 
     const existing = this.latestVehicles.get(vehicleId);
@@ -157,10 +179,19 @@ class TelemetryStore {
       fleetId: existing?.fleetId ?? 'fleet_agra_01',
       registrationNumber: existing?.registrationNumber ?? vehicleId.toUpperCase(),
       vehicleLabel: existing?.vehicleLabel ?? 'Mobile Beacon Vehicle',
-      driverName: existing?.driverName ?? 'Paired Driver',
+      driverName: existing?.driverName ?? '',
       lat: newest.lat,
       lng: newest.lng,
       speedKmh: Math.round(newest.speedKmh),
+      accuracyM: newest.accuracyM,
+      motionState: newest.motionState,
+      altitudeM: newest.altitudeM,
+      verticalAccuracyM: newest.verticalAccuracyM,
+      speedAccuracyKmh: newest.speedAccuracyKmh,
+      headingAccuracyDeg: newest.headingAccuracyDeg,
+      hasHeading: newest.hasHeading,
+      hasSpeed: newest.hasSpeed,
+      powerSave: newest.powerSave,
       heading: Math.round(newest.heading),
       batteryPct: newest.batteryPct,
       isCharging: newest.isCharging,
@@ -171,7 +202,7 @@ class TelemetryStore {
     };
 
     this.latestVehicles.set(vehicleId, updated);
-    return { accepted, rejected, duplicates, latest: updated };
+    return { rejectedIds, accepted, rejected, duplicates, latest: updated };
   }
 
   getLiveVehicles(fleetId?: string): VehicleLiveState[] {

@@ -1,15 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Search,
-  MoreVertical,
-  ArrowUpDown,
-  Upload,
-  X,
-  Check,
-} from 'lucide-react';
-import { getStoredToken } from '@/lib/session';
+import { Languages, Search, MoreVertical, ArrowUpDown, Upload, X, Check } from 'lucide-react';
+import { apiFetch } from '@/lib/session';
 import type { SupportedLanguage, TranslationEntry } from '@shared/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -21,12 +14,7 @@ interface LanguageEditorSectionProps {
   t: (key: string, fallback: string) => string;
 }
 
-export function LanguageEditorSection({
-  entries,
-  onSaved,
-  onMessage,
-  t,
-}: LanguageEditorSectionProps) {
+export function LanguageEditorSection({ entries, onSaved, onMessage, t }: LanguageEditorSectionProps) {
   const [editLang, setEditLang] = useState<SupportedLanguage>('en');
   const [drafts, setDrafts] = useState<TranslationEntry[]>(entries);
   const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(new Set());
@@ -72,9 +60,7 @@ export function LanguageEditorSection({
   }, []);
 
   const handleValueChange = (key: string, value: string) => {
-    setDrafts((prev) =>
-      prev.map((row) => (row.key === key ? { ...row, [editLang]: value } : row))
-    );
+    setDrafts((prev) => prev.map((row) => (row.key === key ? { ...row, [editLang]: value } : row)));
     setDirtyKeys((prev) => new Set(prev).add(key));
   };
 
@@ -89,13 +75,11 @@ export function LanguageEditorSection({
 
   const handleSave = async () => {
     setSaving(true);
-    const token = getStoredToken();
     try {
-      const res = await fetch(`${API_BASE}/v1/i18n`, {
+      const res = await apiFetch(`${API_BASE}/v1/i18n`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ entries: drafts }),
       });
@@ -117,13 +101,11 @@ export function LanguageEditorSection({
 
   const handleAddKey = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = getStoredToken();
     try {
-      const res = await fetch(`${API_BASE}/v1/i18n/keys`, {
+      const res = await apiFetch(`${API_BASE}/v1/i18n/keys`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           key: newKey.trim().toUpperCase().replace(/\s+/g, '_'),
@@ -154,13 +136,11 @@ export function LanguageEditorSection({
       onMessage('Select at least one key checkbox to remove.', true);
       return;
     }
-    const token = getStoredToken();
     try {
-      const res = await fetch(`${API_BASE}/v1/i18n/keys`, {
+      const res = await apiFetch(`${API_BASE}/v1/i18n/keys`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ keys: Array.from(selectedKeys) }),
       });
@@ -180,7 +160,7 @@ export function LanguageEditorSection({
   const handleSync = async () => {
     setMoreOpen(false);
     try {
-      const res = await fetch(`${API_BASE}/v1/i18n`);
+      const res = await apiFetch(`${API_BASE}/v1/i18n`);
       if (res.ok) {
         const json = await res.json();
         onSaved(json.entries || []);
@@ -195,10 +175,9 @@ export function LanguageEditorSection({
     const header = 'key,en,ar,hi';
     const lines = rows.map(
       (r) =>
-        `"${r.key}","${(r.en || '').replace(/"/g, '""')}","${(r.ar || '').replace(
-          /"/g,
-          '""'
-        )}","${(r.hi || '').replace(/"/g, '""')}"`
+        `"${r.key}","${(r.en || '').replace(/"/g, '""')}","${(r.ar || '').replace(/"/g, '""')}","${(
+          r.hi || ''
+        ).replace(/"/g, '""')}"`
     );
     const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -241,13 +220,11 @@ export function LanguageEditorSection({
       return;
     }
 
-    const token = getStoredToken();
     try {
-      const res = await fetch(`${API_BASE}/v1/i18n`, {
+      const res = await apiFetch(`${API_BASE}/v1/i18n`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ entries: parsedEntries, updateExisting }),
       });
@@ -281,324 +258,314 @@ export function LanguageEditorSection({
   const pageRows = filtered.slice(startIdx, startIdx + pageSize);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex-1 flex flex-col min-h-[calc(100vh-120px)] w-full">
-      {/* Top Action Header Bar (matching Reference Screenshot 3 & 4) */}
-      <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 shrink-0">
-        <h2 className="font-display font-bold text-base text-[#102c4a]">
-          {t('LANGUAGE_EDITOR', 'Language Editor')}
-        </h2>
+    <>
+      <div className="portal-table language-table bg-surface border border-line rounded-xl shadow-xs overflow-hidden flex-1 flex flex-col min-w-0 w-full">
+        {/* Top Action Header Bar (matching Reference Screenshot 3 & 4) */}
+        <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-3 bg-canvas/70 shrink-0">
+          <h2 className="record-heading font-display font-bold text-base text-ink">
+            <Languages size={19} />
+            {t('LANGUAGE_EDITOR', 'Language Editor')}
+          </h2>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-          {/* Language Dropdown */}
-          <select
-            aria-label="Select editing language"
-            value={editLang}
-            onChange={(e) => setEditLang(e.target.value as SupportedLanguage)}
-            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[#102c4a] outline-none focus:border-[#1467e8] cursor-pointer"
-          >
-            <option value="en">ENGLISH</option>
-            <option value="ar">ARABIC (العربية)</option>
-            <option value="hi">HINDI (हिन्दी)</option>
-          </select>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+            {/* Language Dropdown */}
+            <select
+              aria-label="Select editing language"
+              value={editLang}
+              onChange={(e) => setEditLang(e.target.value as SupportedLanguage)}
+              className="px-3 py-1.5 rounded-lg border border-line bg-surface text-ink outline-none focus:border-primary cursor-pointer"
+            >
+              <option value="en">ENGLISH</option>
+              <option value="ar">ARABIC (العربية)</option>
+              <option value="hi">HINDI (हिन्दी)</option>
+            </select>
 
-          <button
-            type="button"
-            onClick={() => setShowAddModal(true)}
-            className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-200/70 uppercase cursor-pointer"
-          >
-            {t('ADD', 'ADD')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const firstSelected = Array.from(selectedKeys)[0];
-              if (firstSelected) {
-                setEditingKey(firstSelected);
-              } else if (pageRows[0]) {
-                setEditingKey(pageRows[0].key);
-              }
-            }}
-            className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-200/70 uppercase cursor-pointer"
-          >
-            {t('EDIT', 'EDIT')}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleRemoveSelected}
-            className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-rose-50 hover:text-rose-700 uppercase cursor-pointer"
-          >
-            {t('REMOVE', 'REMOVE')}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="px-3.5 py-1.5 rounded-lg bg-[#1467e8] hover:bg-blue-700 text-white uppercase shadow-xs cursor-pointer"
-          >
-            {saving
-              ? '...'
-              : `${t('SAVE', 'SAVE')}${dirtyKeys.size > 0 ? ` (${dirtyKeys.size})` : ''}`}
-          </button>
-
-          {/* 3-Dots Overflow Menu (SYNC / DOWNLOAD / UPLOAD) */}
-          <div ref={moreRef} className="relative">
             <button
               type="button"
-              aria-label="More actions"
-              onClick={() => setMoreOpen((o) => !o)}
-              className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-700 cursor-pointer"
+              onClick={() => setShowAddModal(true)}
+              className="px-3 py-1.5 rounded-lg text-ink hover:bg-slate-200/70 uppercase cursor-pointer"
             >
-              <MoreVertical className="w-4 h-4" />
+              {t('ADD', 'ADD')}
             </button>
 
-            {moreOpen && (
-              <div
-                style={{ zIndex: 70 }}
-                className="absolute right-0 mt-1.5 w-48 rounded-xl bg-white border border-slate-200 shadow-xl py-1 text-xs font-bold text-[#1467e8]"
+            <button
+              type="button"
+              onClick={() => {
+                const firstSelected = Array.from(selectedKeys)[0];
+                if (firstSelected) {
+                  setEditingKey(firstSelected);
+                } else if (pageRows[0]) {
+                  setEditingKey(pageRows[0].key);
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg text-ink hover:bg-slate-200/70 uppercase cursor-pointer"
+            >
+              {t('EDIT', 'EDIT')}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRemoveSelected}
+              className="px-3 py-1.5 rounded-lg text-ink hover:bg-rose-50 hover:text-rose-700 uppercase cursor-pointer"
+            >
+              {t('REMOVE', 'REMOVE')}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="px-3.5 py-1.5 rounded-lg bg-primary hover:brightness-95 text-on-primary uppercase shadow-xs cursor-pointer"
+            >
+              {saving
+                ? '...'
+                : `${t('SAVE', 'SAVE')}${dirtyKeys.size > 0 ? ` (${dirtyKeys.size})` : ''}`}
+            </button>
+
+            {/* 3-Dots Overflow Menu (SYNC / DOWNLOAD / UPLOAD) */}
+            <div ref={moreRef} className="relative">
+              <button
+                type="button"
+                aria-label="More actions"
+                onClick={() => setMoreOpen((o) => !o)}
+                className="p-1.5 rounded-lg hover:bg-slate-200 text-ink cursor-pointer"
               >
-                <button
-                  type="button"
-                  onClick={handleSync}
-                  className="w-full text-left px-4 py-2.5 hover:bg-slate-50 cursor-pointer"
+                <MoreVertical className="w-4 h-4" />
+              </button>
+
+              {moreOpen && (
+                <div
+                  style={{ zIndex: 70 }}
+                  className="absolute right-0 mt-1.5 w-48 rounded-xl bg-surface border border-line shadow-xl py-1 text-xs font-bold text-primary"
                 >
-                  SYNC LANGUAGES
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    downloadCsv(drafts, 'garunyaan-languages.csv');
-                  }}
-                  className="w-full text-left px-4 py-2.5 hover:bg-slate-50 cursor-pointer"
-                >
-                  DOWNLOAD
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    setShowUploadModal(true);
-                  }}
-                  className="w-full text-left px-4 py-2.5 hover:bg-slate-50 cursor-pointer"
-                >
-                  UPLOAD
-                </button>
-              </div>
-            )}
+                  <button
+                    type="button"
+                    onClick={handleSync}
+                    className="w-full text-start px-4 py-2.5 hover:bg-canvas cursor-pointer"
+                  >
+                    SYNC LANGUAGES
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      downloadCsv(drafts, 'garunyaan-languages.csv');
+                    }}
+                    className="w-full text-start px-4 py-2.5 hover:bg-canvas cursor-pointer"
+                  >
+                    DOWNLOAD
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setShowUploadModal(true);
+                    }}
+                    className="w-full text-start px-4 py-2.5 hover:bg-canvas cursor-pointer"
+                  >
+                    UPLOAD
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Records + Search Strip */}
+        <div className="px-4 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+          <div className="flex items-center gap-2 text-subtle">
+            <span>Records</span>
+            <select
+              aria-label="Records per page"
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              className="px-2 py-1 rounded border border-line bg-surface font-semibold text-ink"
+            >
+              <option value={10}>10</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+            </select>
+          </div>
+
+          <div className="flex items-center rounded-lg border border-line overflow-hidden bg-surface focus-within:border-primary">
+            <input
+              aria-label="Search translations"
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder={`${t('SEARCH', 'Search')}...`}
+              className="px-3 py-1.5 text-xs text-ink outline-none w-48 sm:w-64"
+            />
+            <span className="px-2.5 py-1.5 bg-primary text-on-primary flex items-center justify-center">
+              <Search className="w-3.5 h-3.5" />
+            </span>
+          </div>
+        </div>
+
+        {/* Concise Data Table stretches full viewport height */}
+        <div className="table-scroll flex-1 overflow-auto">
+          <table className="w-full text-start text-xs sm:text-sm">
+            <thead className="sticky top-0 z-10 bg-elevated border-b border-line text-xs font-bold text-ink">
+              <tr>
+                <th className="px-4 py-3 w-10">
+                  <input
+                    type="checkbox"
+                    checked={pageRows.length > 0 && pageRows.every((r) => selectedKeys.has(r.key))}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedKeys(new Set(pageRows.map((r) => r.key)));
+                      } else {
+                        setSelectedKeys(new Set());
+                      }
+                    }}
+                  />
+                </th>
+                <th className="px-4 py-3 w-56">
+                  <button
+                    type="button"
+                    onClick={() => setSortAsc((s) => !s)}
+                    className="inline-flex items-center gap-1.5 font-bold cursor-pointer"
+                  >
+                    <span>Short Key</span>
+                    <ArrowUpDown className="w-3.5 h-3.5 text-subtle" />
+                  </button>
+                </th>
+                <th className="px-4 py-3">
+                  Language ({editLang === 'en' ? 'English' : editLang === 'ar' ? 'Arabic' : 'Hindi'})
+                </th>
+                <th className="px-4 py-3 w-28 text-center">Edits</th>
+                <th className="px-4 py-3 w-36">Updated By</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {pageRows.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-8 text-center text-sm text-subtle">
+                    No static keys match your search.
+                  </td>
+                </tr>
+              )}
+              {pageRows.map((row) => {
+                const isDirty = dirtyKeys.has(row.key);
+                const isEditing = editingKey === row.key;
+                return (
+                  <tr key={row.key} aria-selected={selectedKeys.has(row.key)} data-dirty={isDirty}>
+                    <td className="px-4 py-2.5">
+                      <input
+                        type="checkbox"
+                        checked={selectedKeys.has(row.key)}
+                        onChange={() => toggleSelect(row.key)}
+                      />
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold text-ink">{row.key}</td>
+                    <td className="px-4 py-2 cursor-text" onClick={() => setEditingKey(row.key)}>
+                      {isEditing ? (
+                        <div className="flex items-center gap-2">
+                          <input
+                            autoFocus
+                            dir={editLang === 'ar' ? 'rtl' : 'ltr'}
+                            value={row[editLang]}
+                            onChange={(e) => handleValueChange(row.key, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') setEditingKey(null);
+                            }}
+                            className="w-full max-w-md px-2.5 py-1 rounded border border-primary bg-surface text-xs sm:text-sm outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingKey(null);
+                            }}
+                            className="p-1 rounded bg-emerald-600 text-white cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span dir={editLang === 'ar' ? 'rtl' : 'ltr'} className="block text-ink">
+                          {row[editLang] || <span className="text-subtle italic">Empty</span>}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-center gy-ui-num text-xs text-subtle">
+                      {row.editCount || 0}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-subtle">{row.updatedBy || 'system'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Bottom Pagination Footer */}
+        <div className="mt-auto px-4 py-2.5 border-t border-line bg-canvas/70 flex flex-wrap items-center justify-between gap-3 text-xs text-subtle shrink-0">
+          <div>
+            Showing ({filtered.length === 0 ? 0 : startIdx + 1} -{' '}
+            {Math.min(startIdx + pageSize, filtered.length)}) / {filtered.length}
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage(1)}
+              className="px-2 py-1 rounded border border-line bg-surface disabled:opacity-40 cursor-pointer"
+            >
+              «
+            </button>
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage(safePage - 1)}
+              className="px-2 py-1 rounded border border-line bg-surface disabled:opacity-40 cursor-pointer"
+            >
+              ‹
+            </button>
+            {Array.from(
+              { length: Math.min(5, totalPages) },
+              (_, i) => i + Math.max(1, Math.min(safePage - 2, totalPages - 4))
+            ).map((pNum) => (
+              <button
+                key={pNum}
+                aria-current={safePage === pNum ? 'page' : undefined}
+                type="button"
+                onClick={() => setPage(pNum)}
+                className={`px-2.5 py-1 rounded border cursor-pointer ${
+                  pNum === safePage
+                    ? 'bg-primary text-on-primary border-primary font-bold'
+                    : 'bg-surface border-line'
+                }`}
+              >
+                {pNum}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-2 py-1 rounded border border-line bg-surface disabled:opacity-40 cursor-pointer"
+            >
+              ›
+            </button>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage(totalPages)}
+              className="px-2 py-1 rounded border border-line bg-surface disabled:opacity-40 cursor-pointer"
+            >
+              »
+            </button>
           </div>
         </div>
       </div>
-
-      {/* Records + Search Strip */}
-      <div className="px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
-        <div className="flex items-center gap-2 text-slate-600">
-          <span>Records</span>
-          <select
-            value={pageSize}
-            onChange={(e) => {
-              setPageSize(Number(e.target.value));
-              setPage(1);
-            }}
-            className="px-2 py-1 rounded border border-slate-300 bg-white font-semibold text-[#102c4a]"
-          >
-            <option value={10}>10</option>
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-          </select>
-        </div>
-
-        <div className="flex items-center rounded-lg border border-slate-300 overflow-hidden bg-white focus-within:border-[#1467e8]">
-          <input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder={`${t('SEARCH', 'Search')}...`}
-            className="px-3 py-1.5 text-xs text-[#102c4a] outline-none w-48 sm:w-64"
-          />
-          <span className="px-2.5 py-1.5 bg-[#061a31] text-white flex items-center justify-center">
-            <Search className="w-3.5 h-3.5" />
-          </span>
-        </div>
-      </div>
-
-      {/* Concise Data Table stretches full viewport height */}
-      <div className="flex-1 overflow-auto">
-        <table className="w-full text-left text-xs sm:text-sm">
-          <thead className="bg-[#e8effc] border-b border-slate-200 text-xs font-bold text-[#102c4a]">
-            <tr>
-              <th className="px-4 py-3 w-10">
-                <input
-                  type="checkbox"
-                  checked={pageRows.length > 0 && pageRows.every((r) => selectedKeys.has(r.key))}
-                  onChange={(e) => {
-                    if (e.target.checked) {
-                      setSelectedKeys(new Set(pageRows.map((r) => r.key)));
-                    } else {
-                      setSelectedKeys(new Set());
-                    }
-                  }}
-                />
-              </th>
-              <th className="px-4 py-3 w-56">
-                <button
-                  type="button"
-                  onClick={() => setSortAsc((s) => !s)}
-                  className="inline-flex items-center gap-1.5 font-bold cursor-pointer"
-                >
-                  <span>Short Key</span>
-                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
-                </button>
-              </th>
-              <th className="px-4 py-3">
-                Language ({editLang === 'en' ? 'English' : editLang === 'ar' ? 'Arabic' : 'Hindi'})
-              </th>
-              <th className="px-4 py-3 w-28 text-center">No of Edit&apos;s</th>
-              <th className="px-4 py-3 w-36">Updated By</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {pageRows.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-5 py-8 text-center text-sm text-slate-500">
-                  No static keys match your search.
-                </td>
-              </tr>
-            )}
-            {pageRows.map((row, idx) => {
-              const isDirty = dirtyKeys.has(row.key);
-              const isEditing = editingKey === row.key;
-              return (
-                <tr
-                  key={row.key}
-                  className={
-                    isDirty
-                      ? 'bg-amber-50/70'
-                      : idx % 2 === 1
-                      ? 'bg-[#f4f7fe]/70 hover:bg-blue-50/50'
-                      : 'bg-white hover:bg-blue-50/50'
-                  }
-                >
-                  <td className="px-4 py-2.5">
-                    <input
-                      type="checkbox"
-                      checked={selectedKeys.has(row.key)}
-                      onChange={() => toggleSelect(row.key)}
-                    />
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs font-semibold text-[#102c4a]">
-                    {row.key}
-                  </td>
-                  <td
-                    className="px-4 py-2 cursor-text"
-                    onClick={() => setEditingKey(row.key)}
-                  >
-                    {isEditing ? (
-                      <div className="flex items-center gap-2">
-                        <input
-                          autoFocus
-                          dir={editLang === 'ar' ? 'rtl' : 'ltr'}
-                          value={row[editLang]}
-                          onChange={(e) => handleValueChange(row.key, e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') setEditingKey(null);
-                          }}
-                          className="w-full max-w-md px-2.5 py-1 rounded border border-[#1467e8] bg-white text-xs sm:text-sm outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingKey(null);
-                          }}
-                          className="p-1 rounded bg-emerald-600 text-white cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <span
-                        dir={editLang === 'ar' ? 'rtl' : 'ltr'}
-                        className="block text-slate-800"
-                      >
-                        {row[editLang] || <span className="text-slate-400 italic">Empty</span>}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5 text-center gy-ui-num text-xs text-slate-500">
-                    {row.editCount || 0}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-500">
-                    {row.updatedBy || 'system'}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Bottom Pagination Footer */}
-      <div className="mt-auto px-4 py-2.5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 shrink-0">
-        <div>
-          Showing ({filtered.length === 0 ? 0 : startIdx + 1} -{' '}
-          {Math.min(startIdx + pageSize, filtered.length)}) / {filtered.length}
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={safePage <= 1}
-            onClick={() => setPage(1)}
-            className="px-2 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
-          >
-            «
-          </button>
-          <button
-            type="button"
-            disabled={safePage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="px-2 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
-          >
-            ‹
-          </button>
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => (
-            <button
-              key={pNum}
-              type="button"
-              onClick={() => setPage(pNum)}
-              className={`px-2.5 py-1 rounded border cursor-pointer ${
-                pNum === safePage
-                  ? 'bg-[#1467e8] text-white border-[#1467e8] font-bold'
-                  : 'bg-white border-slate-300'
-              }`}
-            >
-              {pNum}
-            </button>
-          ))}
-          <button
-            type="button"
-            disabled={safePage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="px-2 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
-          >
-            ›
-          </button>
-          <button
-            type="button"
-            disabled={safePage >= totalPages}
-            onClick={() => setPage(totalPages)}
-            className="px-2 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
-          >
-            »
-          </button>
-        </div>
-      </div>
-
       {/* Add Static Key Modal */}
       {showAddModal && (
         <div
@@ -607,14 +574,14 @@ export function LanguageEditorSection({
         >
           <form
             onSubmit={handleAddKey}
-            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+            className="w-full max-w-md bg-surface rounded-2xl border border-line shadow-2xl overflow-hidden"
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-display font-bold text-base text-[#102c4a]">Add Language Key</h3>
+            <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
+              <h3 className="font-display font-bold text-base text-ink">Add Language Key</h3>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="text-subtle hover:text-subtle cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -625,14 +592,14 @@ export function LanguageEditorSection({
                 value={newKey}
                 onChange={(e) => setNewKey(e.target.value)}
                 placeholder="Short Key (e.g. WELCOME_MSG)"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs uppercase outline-none focus:border-[#1467e8]"
+                className="w-full px-3 py-2 rounded-lg border border-line font-mono text-xs uppercase outline-none focus:border-primary"
               />
               <input
                 required
                 value={newEn}
                 onChange={(e) => setNewEn(e.target.value)}
                 placeholder="English value"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 outline-none focus:border-[#1467e8]"
+                className="w-full px-3 py-2 rounded-lg border border-line outline-none focus:border-primary"
               />
               <input
                 required
@@ -640,27 +607,27 @@ export function LanguageEditorSection({
                 value={newAr}
                 onChange={(e) => setNewAr(e.target.value)}
                 placeholder="Arabic value (العربية)"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 outline-none focus:border-[#1467e8]"
+                className="w-full px-3 py-2 rounded-lg border border-line outline-none focus:border-primary"
               />
               <input
                 required
                 value={newHi}
                 onChange={(e) => setNewHi(e.target.value)}
                 placeholder="Hindi value (हिन्दी)"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 outline-none focus:border-[#1467e8]"
+                className="w-full px-3 py-2 rounded-lg border border-line outline-none focus:border-primary"
               />
             </div>
-            <div className="px-5 py-3 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+            <div className="px-5 py-3 border-t border-line flex justify-end gap-2 bg-canvas">
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="px-4 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 cursor-pointer"
+                className="px-4 py-1.5 rounded-lg border border-line text-xs font-bold text-subtle cursor-pointer"
               >
                 CANCEL
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 rounded-lg bg-[#1467e8] text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-primary text-on-primary text-xs font-bold cursor-pointer"
               >
                 SAVE
               </button>
@@ -675,26 +642,26 @@ export function LanguageEditorSection({
           style={{ zIndex: 9999 }}
           className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-display font-bold text-base text-[#102c4a]">Upload Languages</h3>
+          <div className="w-full max-w-md bg-surface rounded-2xl border border-line shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
+              <h3 className="font-display font-bold text-base text-ink">Upload Languages</h3>
               <button
                 type="button"
                 onClick={() => setShowUploadModal(false)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="text-subtle hover:text-subtle cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-4 text-center">
-              <div className="p-3 rounded-xl bg-blue-50/80 text-xs text-slate-600 leading-relaxed">
+              <div className="p-3 rounded-xl bg-tint/80 text-xs text-subtle leading-relaxed">
                 Select a CSV or JSON file containing Short Key, English, Arabic, and Hindi values.
               </div>
 
-              <label className="mx-auto w-28 h-28 rounded-full bg-slate-100 hover:bg-blue-50 border-2 border-dashed border-slate-300 flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors">
+              <label className="mx-auto w-28 h-28 rounded-full bg-elevated hover:bg-tint border-2 border-dashed border-line flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors">
                 <Upload className="w-7 h-7 text-emerald-600" />
-                <span className="text-[11px] font-semibold text-slate-600 px-2 truncate max-w-[100px]">
+                <span className="text-xs font-semibold text-subtle px-2 truncate max-w-[100px]">
                   {uploadFileName || 'Choose File'}
                 </span>
                 <input
@@ -705,7 +672,10 @@ export function LanguageEditorSection({
                     const file = e.target.files?.[0];
                     if (!file) return;
                     setUploadFileName(file.name);
-                    file.text().then(setUploadFileText).catch(() => {});
+                    file
+                      .text()
+                      .then(setUploadFileText)
+                      .catch(() => {});
                   }}
                 />
               </label>
@@ -719,15 +689,15 @@ export function LanguageEditorSection({
                       'garunyaan-language-template.csv'
                     )
                   }
-                  className="text-xs font-bold text-[#1467e8] hover:underline uppercase cursor-pointer"
+                  className="text-xs font-bold text-primary hover:underline uppercase cursor-pointer"
                 >
                   Download File Format
                 </button>
               </div>
             </div>
 
-            <div className="px-5 py-3.5 border-t border-slate-200 flex items-center justify-between bg-slate-50 text-xs font-bold">
-              <label className="inline-flex items-center gap-2 text-slate-600 font-semibold cursor-pointer">
+            <div className="px-5 py-3.5 border-t border-line flex items-center justify-between bg-canvas text-xs font-bold">
+              <label className="inline-flex items-center gap-2 text-subtle font-semibold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={updateExisting}
@@ -740,14 +710,14 @@ export function LanguageEditorSection({
                 <button
                   type="button"
                   onClick={handleUploadSubmit}
-                  className="px-4 py-1.5 rounded-lg bg-[#1467e8] text-white uppercase cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg bg-primary text-on-primary uppercase cursor-pointer"
                 >
                   UPLOAD
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowUploadModal(false)}
-                  className="px-4 py-1.5 rounded-lg border border-slate-300 text-slate-600 uppercase cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg border border-line text-subtle uppercase cursor-pointer"
                 >
                   CANCEL
                 </button>
@@ -756,6 +726,6 @@ export function LanguageEditorSection({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

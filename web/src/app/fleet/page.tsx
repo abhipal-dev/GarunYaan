@@ -1,47 +1,56 @@
 'use client';
+import { LoadingWorkspace } from '@/components/ui/Feedback';
+import { confirmChange } from '@/components/ui/RecordDrawer';
 
+import { FleetWorkspace } from '@/components/FleetWorkspace';
+import { TrackerForm } from '@/components/TrackerForm';
+import { PairPhone } from '@/components/PairPhone';
 import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { Plus, Trash2, KeyRound, ShieldCheck, AlertTriangle } from 'lucide-react';
-import LiveFleetMap from '@/components/LiveFleetMap';
-import { BrandLogo } from '@/components/BrandLogo';
-import { clearSession, getStoredToken, getStoredUser } from '@/lib/session';
+import { Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { TrackerDetails } from '@/components/TrackerDetails';
+import { DataTable } from '@/components/ui/DataTable';
+import { apiFetch, currentUser } from '@/lib/session';
 import type { AuthUser, LicensedVehicle } from '@shared/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export default function FleetPortalPage() {
-  const router = useRouter();
+  const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [vehicles, setVehicles] = useState<LicensedVehicle[]>([]);
-  const [licenseCap, setLicenseCap] = useState<{ usedVehicles: number; maxVehicles: number } | null>(null);
-  const [showAddForm, setShowAddForm] = useState(false);
-
-  const [regNo, setRegNo] = useState('');
-  const [label, setLabel] = useState('');
-  const [driverName, setDriverName] = useState('');
-  const [driverPhone, setDriverPhone] = useState('');
+  const [licenseCap, setLicenseCap] = useState<{ usedVehicles: number; maxVehicles: number } | null>(
+    null
+  );
+  const [details, setDetails] = useState<LicensedVehicle | null>(null);
+  const [form, setForm] = useState<LicensedVehicle | 'new' | null>(null);
   const [err, setErr] = useState('');
-  const [submitting, setSubmitting] = useState(false);
 
   const loadVehicles = useCallback(async () => {
-    const token = getStoredToken();
-    const storedUser = getStoredUser();
+    const storedUser = await currentUser();
+    if (
+      storedUser &&
+      ['root', 'admin'].includes(storedUser.role) &&
+      !['#phone', '#preview'].includes(location.hash)
+    ) {
+      const destination = ['#users', '#trackers', '#overview', '#languages'].includes(location.hash)
+        ? location.hash
+        : '#home';
+      location.replace('/' + storedUser.role + location.search + destination);
+      return;
+    }
     setUser(storedUser);
-    if (!token || !storedUser) return;
+    setLoading(false);
+    if (!storedUser) return;
 
     try {
-      const res = await fetch(`${API_BASE}/v1/vehicles`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`${API_BASE}/v1/vehicles`, {});
       if (res.ok) {
         const json = await res.json();
         setVehicles(json.vehicles || []);
         setLicenseCap(json.ownerLicense || null);
       }
     } catch {
-      // Backend offline fallback preserves LiveFleetMap view
+      setErr('Could not refresh registered trackers.');
     }
   }, []);
 
@@ -49,249 +58,129 @@ export default function FleetPortalPage() {
     loadVehicles();
   }, [loadVehicles]);
 
-  const handleAddVehicle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErr('');
-    setSubmitting(true);
-    const token = getStoredToken();
-    try {
-      const payload: Record<string, string> = {
-        registrationNumber: regNo,
-        vehicleLabel: label,
-        driverName,
-      };
-      if (driverPhone.trim()) payload.driverPhone = driverPhone.trim();
-
-      const res = await fetch(`${API_BASE}/v1/vehicles`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setErr(json.error || 'Could not add vehicle');
-        return;
-      }
-
-      setRegNo('');
-      setLabel('');
-      setDriverName('');
-      setDriverPhone('');
-      setShowAddForm(false);
-      await loadVehicles();
-    } catch {
-      setErr('Cannot connect to backend API on port 4000.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleRemoveVehicle = async (vehicleId: string) => {
+    if (!(await confirmChange('Remove this tracker and its stored route?'))) return;
     setErr('');
-    const token = getStoredToken();
     try {
-      const res = await fetch(`${API_BASE}/v1/vehicles/${vehicleId}`, {
+      const res = await apiFetch(`${API_BASE}/v1/vehicles/${vehicleId}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         await loadVehicles();
-      }
+      } else setErr('Could not remove tracker.');
     } catch {
-      setErr('Unable to remove vehicle.');
+      setErr('Unable to remove tracker.');
     }
   };
 
-  const handleLogout = () => {
-    clearSession();
-    setUser(null);
-    router.push('/login');
-  };
-
+  if (loading) return <LoadingWorkspace />;
   const atLicenseCap =
     licenseCap !== null && user?.role === 'fleet' && licenseCap.usedVehicles >= licenseCap.maxVehicles;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-950 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Link href="/">
-            <BrandLogo dark />
-          </Link>
-          <span className="text-xs text-slate-400">
-            {user
-              ? `${user.fleetName} (@${user.username} · ${user.role})`
-              : 'Live Fleet Demo'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2.5 text-xs font-semibold">
-          {user?.role === 'root' && (
-            <Link
-              href="/root"
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1467e8] hover:bg-blue-600 text-white"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Root Console</span>
-            </Link>
-          )}
-          {user?.role === 'admin' && (
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1467e8] hover:bg-blue-600 text-white"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Admin Portal</span>
-            </Link>
-          )}
-          <Link href="/" className="text-slate-300 hover:text-white px-2">
-            Home
-          </Link>
-          {user ? (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="px-3 py-1.5 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 cursor-pointer"
-            >
-              Sign out
-            </button>
-          ) : (
-            <Link
-              href="/login"
-              className="px-3 py-1.5 rounded-lg bg-[#FF7A00] hover:bg-[#EA580C] text-white"
-            >
-              Log in
-            </Link>
-          )}
-        </div>
-      </header>
-
-      <main className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 space-y-5">
-        {/* Vehicle Licensing Bar when signed in */}
-        {user && licenseCap && (
-          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Vehicle Licensing Quota
-                  </span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                      atLicenseCap
-                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                    }`}
-                  >
-                    {licenseCap.usedVehicles} / {licenseCap.maxVehicles} Vehicles Licensed
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400">
-                  {atLicenseCap
-                    ? 'You have used all allotted vehicle licenses. Contact your Admin or Root to expand capacity.'
-                    : 'Register vehicles inside your licensed quota and enter the 6-digit pairing code on the driver Android phone.'}
-                </p>
+    <FleetWorkspace user={user} vehicles={vehicles}>
+      {err && !licenseCap && <p role="alert">{err}</p>}
+      {user && licenseCap && (
+        <section className="rounded-2xl bg-surface shadow-sm border border-line p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-subtle">
+                  Trackers & phones
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                    atLicenseCap
+                      ? 'bg-rose-500/20 text-rose-800 border border-rose-500/30'
+                      : 'bg-emerald-500/20 text-emerald-800 border border-emerald-500/30'
+                  }`}
+                >
+                  {licenseCap.usedVehicles} / {licenseCap.maxVehicles} Trackers licensed
+                </span>
               </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setErr('');
-                  setShowAddForm((prev) => !prev);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF7A00] hover:bg-[#EA580C] text-white text-xs font-bold cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{showAddForm ? 'Close Form' : 'Add Licensed Vehicle'}</span>
-              </button>
+              <p className="text-xs text-subtle">
+                {atLicenseCap
+                  ? 'You have used all allotted tracker licenses. Contact your Admin or Root to expand capacity.'
+                  : 'Choose Pair phone and enter the code in Beacon within five minutes.'}
+              </p>
             </div>
 
-            {err && (
-              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-200 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{err}</span>
-              </div>
-            )}
+            <button
+              type="button"
+              disabled={atLicenseCap}
+              onClick={() => {
+                setErr('');
+                setForm('new');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:brightness-95 text-on-primary text-xs font-bold cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add tracker</span>
+            </button>
+          </div>
 
-            {showAddForm && (
-              <form
-                onSubmit={handleAddVehicle}
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2 border-t border-slate-800"
-              >
-                <input
-                  required
-                  value={regNo}
-                  onChange={(e) => setRegNo(e.target.value)}
-                  placeholder="Plate (e.g. UP-80-GY-2211)"
-                  className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:border-[#FF7A00]"
-                />
-                <input
-                  required
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder="Model (e.g. Tata Ace)"
-                  className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:border-[#FF7A00]"
-                />
-                <input
-                  required
-                  value={driverName}
-                  onChange={(e) => setDriverName(e.target.value)}
-                  placeholder="Driver Name"
-                  className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:border-[#FF7A00]"
-                />
-                <input
-                  value={driverPhone}
-                  onChange={(e) => setDriverPhone(e.target.value)}
-                  placeholder="Driver Mobile (optional)"
-                  className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white outline-none focus:border-[#FF7A00]"
-                />
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
-                >
-                  {submitting ? 'Adding...' : 'Activate License'}
-                </button>
-              </form>
-            )}
+          {err && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-800 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{err}</span>
+            </div>
+          )}
 
-            {vehicles.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                {vehicles.map((v) => (
-                  <div
-                    key={v.vehicleId}
-                    className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div>
-                      <div className="font-bold text-white">{v.registrationNumber}</div>
-                      <div className="text-slate-400">
-                        {v.vehicleLabel} · {v.driverName}
-                      </div>
-                      <div className="mt-1 inline-flex items-center gap-1 text-[#FF9E44] font-mono">
-                        <KeyRound className="w-3 h-3" />
-                        <span>Pair: {v.pairingCode}</span>
-                      </div>
-                    </div>
+          {form && (
+            <TrackerForm
+              tracker={form === 'new' ? undefined : form}
+              close={() => setForm(null)}
+              refresh={loadVehicles}
+            />
+          )}
+          {details && (
+            <TrackerDetails
+              details={details}
+              edit={() => setForm(details)}
+              close={() => setDetails(null)}
+            />
+          )}
+          <DataTable<LicensedVehicle>
+            onRowClick={setDetails}
+            title="Registered trackers"
+            preferenceKey="gy.registry.table"
+            searchPlaceholder="Search trackers"
+            data={vehicles}
+            getRowId={(v) => v.vehicleId}
+            columns={[
+              { header: 'Tracker', accessorKey: 'registrationNumber' },
+              { header: 'Device label', accessorKey: 'vehicleLabel' },
+              { header: 'Tracker ID', accessorKey: 'vehicleId' },
+              {
+                header: 'Phone pairing',
+                accessorKey: 'paired',
+                cell: ({ row: { original: v } }) => (
+                  <PairPhone onChange={loadVehicles} id={v.vehicleId} paired={v.paired} />
+                ),
+              },
+              {
+                header: 'Actions',
+                cell: ({ row: { original: v } }) => (
+                  <>
+                    <button className="text-primary me-3" onClick={() => setForm(v)}>
+                      Edit
+                    </button>
                     <button
                       type="button"
-                      title="Release vehicle license"
+                      aria-label={'Remove ' + v.registrationNumber}
+                      title="Release tracker license"
                       onClick={() => handleRemoveVehicle(v.vehicleId)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 cursor-pointer"
+                      className="p-2 rounded-lg text-subtle hover:text-rose-700 hover:bg-rose-50"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 size={16} />
                     </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        <LiveFleetMap />
-      </main>
-    </div>
+                  </>
+                ),
+              },
+            ]}
+          />
+        </section>
+      )}
+    </FleetWorkspace>
   );
 }

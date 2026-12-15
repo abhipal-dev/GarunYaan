@@ -12,9 +12,23 @@ import {
   type SortingState,
   type RowSelectionState,
 } from '@tanstack/react-table';
-import { ArrowUpDown, Search } from 'lucide-react';
+import {
+  Table2,
+  type LucideIcon,
+  ArrowUpDown,
+  Search,
+  Download,
+  Columns3,
+  RefreshCw,
+} from 'lucide-react';
 
 interface DataTableProps<TData> {
+  query?: string;
+  paginationFilter?: string;
+  onQuery?: (value: string) => void;
+  liveRows?: boolean;
+  preferenceKey?: string;
+  icon?: LucideIcon;
   title?: string;
   data: TData[];
   columns: ColumnDef<TData, unknown>[];
@@ -30,15 +44,24 @@ interface DataTableProps<TData> {
   emptyText?: string;
   compact?: boolean;
   className?: string;
+  refresh?: () => Promise<void>;
+  exportRow?: (value: TData) => Record<string, string | number>;
+  filters?: React.ReactNode;
 }
 
 export function DataTable<TData>({
+  query,
+  paginationFilter,
+  onQuery,
+  liveRows,
+  preferenceKey,
+  icon: Icon = Table2,
   title,
   data,
   columns,
   getRowId,
   searchPlaceholder = 'Search...',
-  initialPageSize = 25,
+  initialPageSize = 10,
   selectable = false,
   rowSelection = {},
   onRowSelectionChange,
@@ -47,11 +70,17 @@ export function DataTable<TData>({
   topActions,
   emptyText = 'No records found.',
   compact = false,
-  className = 'min-h-[calc(100vh-120px)]',
+  className = 'min-w-0',
+  refresh,
+  exportRow,
+  filters,
 }: DataTableProps<TData>) {
+  const [busy, setBusy] = useState(false);
+  const [columnsOpen, setColumnsOpen] = useState(false);
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [globalFilter, setGlobalFilter] = useState('');
+  const [localFilter, setGlobalFilter] = useState('');
 
+  const globalFilter = query ?? localFilter;
   const allColumns: ColumnDef<TData, unknown>[] = selectable
     ? [
         {
@@ -82,6 +111,8 @@ export function DataTable<TData>({
   const table = useReactTable({
     data,
     columns: allColumns,
+    manualFiltering: !!onQuery,
+    autoResetPageIndex: !liveRows,
     getRowId,
     state: {
       sorting,
@@ -105,74 +136,207 @@ export function DataTable<TData>({
     getPaginationRowModel: getPaginationRowModel(),
   });
 
+  function download() {
+    if (!exportRow) return;
+    const rows = table.getSortedRowModel().rows.map((row) => exportRow(row.original));
+    if (!rows.length) return;
+    const encode = (value: string | number) => {
+      const raw = String(value);
+      const safe = /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    };
+    const csv = [Object.keys(rows[0]), ...rows.map((row) => Object.values(row))]
+      .map((row) => row.map(encode).join(','))
+      .join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'GarunYaan-' + (title || 'records') + '.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   const pageIndex = table.getState().pagination.pageIndex;
   const pageSize = table.getState().pagination.pageSize;
   const totalFiltered = table.getFilteredRowModel().rows.length;
   const pageCount = Math.max(1, table.getPageCount());
+
+  React.useEffect(() => {
+    if (!preferenceKey) return;
+    try {
+      const prefs = JSON.parse(localStorage.getItem(preferenceKey) || '{}');
+      if ([10, 25, 50].includes(prefs.size)) table.setPageSize(prefs.size);
+      if (prefs.visibility && table.getAllLeafColumns().some((c) => prefs.visibility[c.id] !== false))
+        table.setColumnVisibility(prefs.visibility);
+    } catch {}
+  }, [preferenceKey, table]);
+  const visibility = table.getState().columnVisibility;
+  React.useEffect(() => {
+    if (preferenceKey)
+      try {
+        localStorage.setItem(preferenceKey, JSON.stringify({ size: pageSize, visibility }));
+      } catch {}
+  }, [preferenceKey, pageSize, visibility]);
+  React.useEffect(() => {
+    if (pageIndex >= pageCount) table.setPageIndex(pageCount - 1);
+  }, [pageCount, pageIndex, table]);
+  React.useEffect(() => {
+    if (liveRows) table.setPageIndex(0);
+  }, [globalFilter, paginationFilter, liveRows, table, sorting]);
+
+  const ordered = table.getSortedRowModel().rows;
+  const selectedIndex = liveRows && activeRowId ? ordered.findIndex((r) => r.id === activeRowId) : -1;
+  const body = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (selectedIndex < 0) return;
+    table.setPageIndex(Math.floor(selectedIndex / pageSize));
+    const handle = requestAnimationFrame(() => {
+      const box = body.current,
+        row = box?.querySelector<HTMLElement>('tr[aria-selected=true]');
+      if (box && row) box.scrollTop = row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2;
+    });
+    return () => cancelAnimationFrame(handle);
+  }, [activeRowId, selectedIndex, pageSize, table]);
+  React.useEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [pageIndex, globalFilter, paginationFilter, sorting]);
   const selectedCount = Object.keys(rowSelection).filter((k) => rowSelection[k]).length;
 
   return (
     <div
-      className={`bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col w-full flex-1 ${className}`}
+      className={`portal-table ${
+        liveRows ? 'device-list' : ''
+      } bg-surface border border-line rounded-2xl shadow-sm overflow-hidden flex flex-col w-full ${className}`}
     >
       {/* Top Bar */}
       {(title || topActions) && (
-        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <h2 className="font-display font-bold text-base text-[#102c4a]">{title}</h2>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">{topActions}</div>
+        <div className="px-4 py-3 border-b border-line bg-surface flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <h2 className="record-heading font-display font-bold text-base text-ink">
+            {title && <Icon size={18} aria-hidden />}
+            {title}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold [&_button:disabled]:opacity-40 [&_button:disabled]:cursor-not-allowed">
+            {refresh && (
+              <button
+                className="table-tool"
+                aria-label="Refresh"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await refresh();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <RefreshCw className={busy ? 'animate-spin' : ''} size={15} />
+              </button>
+            )}
+            {!liveRows && (
+              <button
+                className="table-tool"
+                aria-expanded={columnsOpen}
+                onClick={() => setColumnsOpen(!columnsOpen)}
+              >
+                <Columns3 size={15} />
+                Columns
+              </button>
+            )}
+            {exportRow && (
+              <button className="table-tool" disabled={!totalFiltered} onClick={download}>
+                <Download size={15} />
+                Export CSV
+              </button>
+            )}
+            {topActions}
+          </div>
         </div>
       )}
 
-      {/* Records + Search Strip */}
-      <div className="px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
-        <div className="flex items-center gap-2 text-slate-600">
-          <span>Records</span>
-          <select
-            value={pageSize}
-            onChange={(e) => table.setPageSize(Number(e.target.value))}
-            className="px-2 py-1 rounded border border-slate-300 bg-white font-semibold text-[#102c4a]"
-          >
-            {[10, 25, 50].map((sz) => (
-              <option key={sz} value={sz}>
-                {sz}
-              </option>
+      {columnsOpen && (
+        <div className="flex flex-wrap gap-4 p-4 text-xs bg-canvas border-b border-line">
+          {table
+            .getAllLeafColumns()
+            .filter((col) => col.id !== '__select')
+            .map((col) => (
+              <label key={col.id} className="flex gap-2 items-center">
+                <input
+                  type="checkbox"
+                  checked={col.getIsVisible()}
+                  disabled={
+                    col.getIsVisible() && table.getVisibleLeafColumns().length <= (selectable ? 2 : 1)
+                  }
+                  onChange={col.getToggleVisibilityHandler()}
+                />
+                {String(col.columnDef.header)}
+              </label>
             ))}
-          </select>
         </div>
-
-        <div className="flex items-center rounded-lg border border-slate-300 overflow-hidden bg-white focus-within:border-[#1467e8]">
+      )}
+      {!!selectedCount && (
+        <div className="flex items-center justify-between bg-tint text-primary px-5 py-2 text-sm">
+          <span>{selectedCount} selected</span>
+          <button onClick={() => onRowSelectionChange?.({})}>Clear selection</button>
+        </div>
+      )}
+      <div className="px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+        {filters}
+        <div className="flex items-center max-w-full rounded-xl border border-line overflow-hidden bg-canvas focus-within:border-primary">
           <input
+            type="search"
+            aria-label={searchPlaceholder}
             value={globalFilter}
-            onChange={(e) => setGlobalFilter(e.target.value)}
+            onChange={(e) => {
+              (onQuery ?? setGlobalFilter)(e.target.value);
+              onRowSelectionChange?.({});
+            }}
             placeholder={searchPlaceholder}
-            className={`px-3 py-1.5 text-xs text-[#102c4a] outline-none ${
+            className={`px-3 py-1.5 text-xs text-ink outline-none ${
               compact ? 'w-32 sm:w-40' : 'w-44 sm:w-64'
             }`}
           />
-          <span className="px-2.5 py-1.5 bg-[#061a31] text-white flex items-center justify-center">
+          <span className="order-first pl-3 py-2 text-subtle flex items-center justify-center">
             <Search className="w-3.5 h-3.5" />
           </span>
         </div>
       </div>
 
       {/* Scrollable Table Body stretches to fill all remaining window height */}
-      <div className="flex-1 overflow-auto">
-        <table className="w-full text-left text-xs sm:text-sm">
-          <thead className="bg-[#e8effc] border-b border-slate-200 text-xs font-bold text-[#102c4a]">
+      <div ref={body} className="table-scroll">
+        <table className="w-full text-start text-xs sm:text-sm">
+          <thead className="sticky top-0 z-10 bg-canvas border-y border-line text-xs uppercase tracking-wider font-semibold text-subtle">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map((header) => {
                   const canSort = header.column.getCanSort();
                   return (
-                    <th key={header.id} className="px-4 py-3 whitespace-nowrap">
+                    <th
+                      aria-sort={
+                        header.column.getIsSorted() === 'asc'
+                          ? 'ascending'
+                          : header.column.getIsSorted() === 'desc'
+                          ? 'descending'
+                          : undefined
+                      }
+                      key={header.id}
+                      className="px-4 py-3 whitespace-nowrap"
+                    >
                       {header.isPlaceholder ? null : canSort ? (
                         <button
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex items-center gap-1.5 font-bold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 uppercase tracking-wider font-semibold cursor-pointer hover:text-primary"
                         >
                           {flexRender(header.column.columnDef.header, header.getContext())}
-                          <ArrowUpDown className="w-3 h-3 text-slate-500" />
+                          <span className="text-primary">
+                            {header.column.getIsSorted() === 'asc' ? (
+                              <span>&uarr;</span>
+                            ) : header.column.getIsSorted() === 'desc' ? (
+                              <span>&darr;</span>
+                            ) : (
+                              <ArrowUpDown className="size-3 text-subtle" />
+                            )}
+                          </span>
                         </button>
                       ) : (
                         flexRender(header.column.columnDef.header, header.getContext())
@@ -183,33 +347,46 @@ export function DataTable<TData>({
               </tr>
             ))}
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-line">
             {table.getRowModel().rows.length === 0 ? (
               <tr>
-                <td
-                  colSpan={allColumns.length}
-                  className="px-5 py-8 text-center text-sm text-slate-500"
-                >
-                  {emptyText}
+                <td colSpan={allColumns.length} className="px-5 py-8 text-center text-sm text-subtle">
+                  {globalFilter ? 'No results. Try another search.' : emptyText}
                 </td>
               </tr>
             ) : (
-              table.getRowModel().rows.map((row, idx) => {
+              table.getRowModel().rows.map((row) => {
                 const isActive = activeRowId && row.id === activeRowId;
                 return (
                   <tr
                     key={row.id}
-                    onClick={() => onRowClick?.(row.original)}
+                    tabIndex={onRowClick ? 0 : undefined}
+                    aria-selected={!!isActive || row.getIsSelected()}
+                    onKeyDown={(e) => {
+                      if (
+                        e.target === e.currentTarget &&
+                        onRowClick &&
+                        (e.key === 'Enter' || e.key === ' ')
+                      ) {
+                        e.preventDefault();
+                        onRowClick(row.original);
+                      }
+                    }}
+                    onClick={(e) => {
+                      if (!(e.target as Element).closest('button,a,input,select,label,summary'))
+                        onRowClick?.(row.original);
+                    }}
                     className={`transition-colors ${onRowClick ? 'cursor-pointer' : ''} ${
-                      isActive
-                        ? 'bg-[#1467e8] text-white'
-                        : idx % 2 === 1
-                        ? 'bg-[#f4f7fe]/75 hover:bg-blue-50/60'
-                        : 'bg-white hover:bg-blue-50/60'
+                      isActive || row.getIsSelected() ? 'bg-tint' : 'bg-surface hover:bg-canvas'
                     }`}
                   >
                     {row.getVisibleCells().map((cell) => (
-                      <td key={cell.id} className="px-4 py-2.5 whitespace-nowrap">
+                      <td
+                        key={cell.id}
+                        className={
+                          compact ? 'px-4 py-3 whitespace-nowrap' : 'px-4 py-4 whitespace-nowrap'
+                        }
+                      >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
                     ))}
@@ -222,25 +399,23 @@ export function DataTable<TData>({
       </div>
 
       {/* Pagination Footer pinned cleanly at bottom */}
-      <div className="mt-auto px-4 py-2.5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 shrink-0">
+      <div className="mt-auto px-4 py-2.5 border-t border-line bg-surface flex flex-wrap items-center justify-between gap-2 text-xs text-subtle shrink-0">
         <div className="space-x-3">
           <span>
-            Showing ({totalFiltered === 0 ? 0 : pageIndex * pageSize + 1} -{' '}
-            {Math.min((pageIndex + 1) * pageSize, totalFiltered)}) / {totalFiltered}
+            Showing {totalFiltered === 0 ? 0 : pageIndex * pageSize + 1} –{' '}
+            {Math.min((pageIndex + 1) * pageSize, totalFiltered)} of {totalFiltered}
           </span>
           {selectable && selectedCount > 0 && (
-            <span className="font-semibold text-[#1467e8]">
-              {selectedCount} row(s) selected
-            </span>
+            <span className="font-semibold text-primary">{selectedCount} row(s) selected</span>
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="pager flex items-center gap-1">
           <button
             type="button"
             disabled={!table.getCanPreviousPage()}
             onClick={() => table.setPageIndex(0)}
-            className="px-2 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:bg-tint disabled:opacity-40 disabled:cursor-default cursor-pointer"
           >
             «
           </button>
@@ -248,18 +423,28 @@ export function DataTable<TData>({
             type="button"
             disabled={!table.getCanPreviousPage()}
             onClick={() => table.previousPage()}
-            className="px-2 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:bg-tint disabled:opacity-40 disabled:cursor-default cursor-pointer"
           >
             ‹
           </button>
-          <span className="px-2.5 py-1 rounded border bg-[#1467e8] text-white border-[#1467e8] font-bold">
-            {pageIndex + 1} / {pageCount}
-          </span>
+          {Array.from(
+            { length: Math.min(pageCount, liveRows ? 1 : 3) },
+            (_, i) =>
+              Math.max(0, Math.min(pageIndex - (liveRows ? 0 : 1), pageCount - (liveRows ? 1 : 3))) + i
+          ).map((n) => (
+            <button
+              key={n}
+              aria-current={n === pageIndex ? 'page' : undefined}
+              onClick={() => table.setPageIndex(n)}
+            >
+              {n + 1}
+            </button>
+          ))}
           <button
             type="button"
             disabled={!table.getCanNextPage()}
             onClick={() => table.nextPage()}
-            className="px-2 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:bg-tint disabled:opacity-40 disabled:cursor-default cursor-pointer"
           >
             ›
           </button>
@@ -267,10 +452,25 @@ export function DataTable<TData>({
             type="button"
             disabled={!table.getCanNextPage()}
             onClick={() => table.setPageIndex(pageCount - 1)}
-            className="px-2 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:bg-tint disabled:opacity-40 disabled:cursor-default cursor-pointer"
           >
             »
           </button>
+        </div>
+        <div className="size-picker flex items-center gap-2 text-subtle">
+          <span>Rows</span>
+          <select
+            aria-label="Rows per page"
+            value={pageSize}
+            onChange={(e) => table.setPageSize(Number(e.target.value))}
+            className="px-2 py-1.5 rounded-lg border border-line bg-surface font-semibold text-ink"
+          >
+            {[10, 25, 50].map((sz) => (
+              <option key={sz} value={sz}>
+                {sz}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
     </div>

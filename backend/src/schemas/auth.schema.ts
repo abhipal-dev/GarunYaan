@@ -101,12 +101,13 @@ export const createVehicleSchema = z.object({
     .min(4, 'Enter vehicle number (e.g. UP-80-GY-1042)')
     .max(20),
   vehicleLabel: z.string().trim().min(2, 'Enter vehicle model or label').max(60),
-  driverName: z.string().trim().min(2, 'Enter driver name').max(60),
+  driverName: z.string().trim().max(60).default(''),
   driverPhone: optionalIntlPhoneSchema,
   targetFleetId: z.string().trim().optional(),
 });
 
 export const saveSubUserSchema = z.object({
+  avatar: z.string().max(16000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/).nullable().optional(),
   role: z.enum(['admin', 'fleet']).default('fleet'),
   fullName: z.string().trim().min(2, 'Name is required').max(80),
   fleetName: z.string().trim().min(2, 'Company / fleet name is required').max(100),

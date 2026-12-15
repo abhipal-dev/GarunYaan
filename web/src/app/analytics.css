@@ -1,0 +1,294 @@
+.workspace-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 13px;
+  min-height: 42px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s,
+    background 0.16s;
+}
+.workspace-search svg {
+  color: var(--muted);
+  flex: none;
+}
+.workspace-search:focus-within {
+  border-color: var(--muted);
+  background: var(--surface);
+}
+.workspace-search input,
+.workspace-search input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--foreground);
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+.workspace-search:focus-within svg {
+  color: var(--foreground);
+}
+.gy-ui-shell main h1.map-heading {
+  font-size: 1.22rem;
+  line-height: 1.3;
+  margin-inline-end: 12px;
+}
+.map-tools {
+  padding-block: 2px;
+}
+.analytics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(325px, 1fr);
+  grid-template-areas: 'trend profile' 'trend distribution';
+  gap: 16px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+.tracker-profile {
+  grid-area: profile;
+}
+.tracker-trend {
+  grid-area: trend;
+  display: flex;
+  flex-direction: column;
+}
+.fleet-distribution {
+  grid-area: distribution;
+}
+.analytics-grid .panel,
+.admin-summary .panel {
+  padding: 20px;
+}
+.tracker-trend > div:nth-child(2) {
+  margin-block: 16px;
+}
+.tracker-trend button {
+  padding: 7px 12px;
+}
+.tracker-trend select {
+  padding: 7px 10px;
+}
+.tracker-trend .trend,
+.tracker-trend .steady-trend {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.trend-plot {
+  height: clamp(220px, 18vw, 300px);
+}
+.tracker-trend .trend-empty {
+  flex: 1;
+}
+.fix-histogram {
+  display: flex;
+  align-items: end;
+  gap: clamp(2px, 0.45vw, 8px);
+  height: clamp(160px, 14vw, 232px);
+  margin-top: 23px;
+  border-bottom: 1px solid var(--border);
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 calc(25% - 1px),
+    var(--border) calc(25% - 1px) 25%
+  );
+}
+.fix-histogram span {
+  position: relative;
+  flex: 1;
+  background: linear-gradient(var(--primary), color-mix(in srgb, var(--primary) 50%, var(--surface)));
+  border-radius: 5px 5px 0 0;
+}
+.fix-histogram span b {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.fix-histogram span:hover {
+  background: var(--info);
+}
+.fleet-status-content {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 12px;
+}
+.fleet-ring {
+  width: clamp(90px, 9vw, 134px);
+  aspect-ratio: 1;
+  padding: 12px;
+  border-radius: 50%;
+}
+.fleet-ring > div {
+  background: var(--surface);
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+  height: 100%;
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.fleet-ring strong {
+  font-size: 1.45rem;
+  color: var(--foreground);
+}
+.admin-summary .panel {
+  font-size: 0.86rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.admin-summary .panel h2 {
+  font-size: 1rem;
+}
+.admin-summary .panel > button,
+.admin-summary .panel > p {
+  margin-top: auto;
+  padding-top: 12px;
+  text-align: start;
+}
+.admin-summary .panel .size-20 {
+  width: 104px;
+  height: 104px;
+  padding: 10px;
+}
+.admin-summary .panel .h-1\.5 {
+  height: 9px;
+}
+.analytics-grid h2,
+.tracker-profile dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.analytics-grid h2 {
+  font-size: 1rem;
+  letter-spacing: -0.018em;
+}
+.analytics-grid h2 svg {
+  color: var(--primary);
+}
+.tracker-profile dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+.tracker-profile dt {
+  color: var(--muted);
+}
+.tracker-profile dd {
+  font-weight: 600;
+}
+.trend-empty {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--muted);
+  padding: 16px;
+  border-radius: 10px;
+  min-height: 115px;
+  background: var(--background);
+  margin-top: 10px;
+}
+.trend-target {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.trend-target:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.map-tools [role='group'] {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+@media (max-width: 1020px) {
+  .analytics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'trend trend' 'profile distribution';
+  }
+  .tracker-trend {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+}
+@media (max-width: 640px) {
+  .analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'profile' 'trend' 'distribution';
+    gap: 10px;
+  }
+  .analytics-grid .panel {
+    padding: 14px;
+  }
+  .tracker-trend {
+    grid-area: trend;
+  }
+  .tracker-trend button {
+    padding: 6px 9px;
+  }
+  .fleet-status-content {
+    gap: 12px;
+  }
+  .trend-plot {
+    height: 175px;
+  }
+  .map-tools h1.map-heading {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .map-tools > div > div.ms-auto {
+    margin-inline-start: 0;
+  }
+  .map-tools [role='status'] {
+    margin-inline-start: auto;
+  }
+  .analytics-grid h2 {
+    flex-wrap: wrap;
+  }
+
+  .map-tools [role='group'] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+  .map-tools [role='group'] button {
+    padding: 7px 3px;
+    justify-content: center;
+    font-size: 0.7rem;
+  }
+  .map-tools [role='group'] svg {
+    display: none;
+  }
+  .map-tools [role='status'] {
+    font-size: 0.75rem;
+    padding: 0;
+  }
+  .workspace-search input {
+    font-size: 0.8rem;
+  }
+}

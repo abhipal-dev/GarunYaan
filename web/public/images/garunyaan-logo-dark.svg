@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1374" height="334" viewBox="0 0 1374 334">
+  <defs>
+    <linearGradient id="plume" x2="0%" y2="100%"><stop offset="0" stop-color="#39ddfa"/><stop offset="0.3333333333333333" stop-color="#357acb"/><stop offset="0.6666666666666666" stop-color="#5358b8"/><stop offset="1" stop-color="#5aa7ec"/></linearGradient>
+    <linearGradient id="sky" x2="0%" y2="100%"><stop offset="0" stop-color="#54f0ff"/><stop offset="0.5" stop-color="#24bded"/><stop offset="1" stop-color="#5061c9"/></linearGradient>
+    <linearGradient id="sun" x2="0%" y2="100%"><stop offset="0" stop-color="#e6ae46"/><stop offset="0.5" stop-color="#ffe78c"/><stop offset="1" stop-color="#d29536"/></linearGradient>
+    <linearGradient id="night" x2="85%" y2="100%"><stop offset="0" stop-color="#1079bd"/><stop offset="0.5" stop-color="#163c78"/><stop offset="1" stop-color="#19174f"/></linearGradient>
+    <g id="wing">
+  <path fill="url(#plume)" d="M0 20Q46 62 150 111L165 118Q180 148 198 147Q208 147 210 135L215 101L229 75V118L216 152L229 205V332L213 315L222 255L207 308L193 293L211 241L187 287L175 271Q208 230 203 221Q197 199 155 209L173 194Q124 225 95 197L165 178L100 184Q75 185 51 154L148 161L69 146Q33 141 17 94L136 136L53 98Q8 82 0 20Z"/>
+  <path fill="url(#sun)" d="M87 68Q103 83 150 105Q159 109 163 116Q173 139 196 161Q220 181 221 243Q216 195 192 173Q165 151 155 122Q106 98 87 68Z"/>
+  <path fill="url(#sun)" d="M229 75L212 123L204 120Q215 94 229 75ZM144 130Q157 172 198 191Q160 166 144 130ZM145 221L156 218Q164 239 178 252Q157 242 145 221Z"/>
+  <path fill="url(#sky)" d="M0 20Q45 61 151 112L120 97Q20 69 0 20ZM17 94L135 135L143 148Q45 123 17 94ZM51 154L149 160L158 168Q78 176 51 154ZM95 197L165 178L174 183Q123 208 95 197Z"/>
+  <path fill="#71ecff" opacity=".7" d="M26 52Q54 78 113 103Q50 70 26 52Z"/>
+  <path fill="url(#sky)" d="M151 96Q171 75 197 44L163 102ZM196 74L229 0V50Z"/>
+</g>
+  </defs>
+
+  <g transform="translate(1 1)">
+    <use xlink:href="#wing"/><use xlink:href="#wing" transform="translate(458 0) scale(-1 1)"/>
+    <path fill="#201969" opacity=".36" d="M229 0L262 74L229 50ZM229 75L248 124L229 118ZM229 205V332L245 315Z"/>
+  </g>
+  <g fill="#ffffff" transform="translate(490 77)">
+  <path d="M91 16L77 30C50 5 21 24 21 50C21 76 45 89 70 77V62H51V45H90V87Q73 100 50 100C-16 100 -16 0 51 0Q76 0 91 16Z"/>
+  <path id="a" fill-rule="evenodd" d="M98 98L140 2H160L202 98H179L170 77H129L120 98ZM137 58H163L150 26Z"/>
+  <path fill-rule="evenodd" d="M212 98V2H254C295 2 305 49 274 64L296 98H271L251 68H233V98ZM233 21V49H253C274 49 274 21 253 21Z"/>
+  <path d="M308 2H329V57C329 89 372 89 372 57V2H393V58C393 114 308 114 308 58Z"/>
+  <path id="n" d="M412 98V2H432L478 61V2H499V98H481L433 37V98Z"/>
+  <path d="M508 2H533L556 42L581 2H605L567 61V98H545V61Z"/>
+  <use xlink:href="#a" x="499"/><use xlink:href="#a" x="599"/><use xlink:href="#n" x="378"/>
+</g>
+  <text x="493" y="247" fill="#c8e7ff" font-family="Arial, sans-serif" font-size="51" font-weight="500" textLength="874" lengthAdjust="spacingAndGlyphs">FLIGHT &#8226; MOBILITY &#8226; TECHNOLOGY</text>
+</svg>

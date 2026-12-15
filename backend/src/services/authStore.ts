@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   ALL_PERMISSIONS,
   PERMISSION_TEMPLATES,
@@ -18,6 +18,7 @@ interface StoredUser {
   id: string;
   username: string;
   fullName: string;
+  avatar?: string;
   country: string;
   dialCode: string;
   phone: string;
@@ -38,7 +39,6 @@ interface StoredUser {
   passwordHash: string;
 }
 
-const TOKEN_SECRET = process.env.AUTH_SECRET || 'garunyaan-dev-secret-change-in-prod';
 
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex');
@@ -59,38 +59,16 @@ function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-function generatePairingCode(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
-}
+const sessions = new Map<string, { sub: string; expires: number }>();
+export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
 function signToken(user: AuthUser): string {
-  const payload = Buffer.from(
-    JSON.stringify({
-      sub: user.id,
-      role: user.role,
-      fleetId: user.fleetId,
-      exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
-    })
-  ).toString('base64url');
-  const sig = createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
-  return `${payload}.${sig}`;
-}
-
-function verifySignedToken(token: string): { sub: string; role: string; fleetId: string } | null {
-  const [payload, sig] = token.split('.');
-  if (!payload || !sig) return null;
-  const expectedSig = createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
-  const a = Buffer.from(sig);
-  const b = Buffer.from(expectedSig);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-
-  try {
-    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (!parsed.exp || parsed.exp < Date.now()) return null;
-    return { sub: parsed.sub, role: parsed.role, fleetId: parsed.fleetId };
-  } catch {
-    return null;
+  const token = randomBytes(32).toString('base64url');
+  for (const [key, session] of sessions) {
+    if (session.expires <= Date.now()) sessions.delete(key);
   }
+  sessions.set(digest(token), { sub: user.id, expires: Date.now() + 86400000 });
+  return token;
 }
 
 function sanitizePermissions(raw: string[]): PermissionKey[] {
@@ -214,7 +192,7 @@ class AuthStore {
       vehicleLabel: 'Tata Ace - Agra',
       driverName: 'Rajesh Kumar',
       driverPhone: '',
-      pairingCode: '482910',
+      pairingCode: '',
       status: 'active',
       createdAt: now,
     });
@@ -227,10 +205,32 @@ class AuthStore {
       vehicleLabel: 'Yamuna Cargo Van',
       driverName: 'Amit Verma',
       driverPhone: '',
-      pairingCode: '739204',
+      pairingCode: '',
       status: 'active',
       createdAt: now,
     });
+  }
+
+  snapshot() {
+    return { users: [...this.usersById.values()], vehicles: [...this.vehiclesById.values()], sessions: [...sessions] };
+  }
+
+  restore(state: ReturnType<AuthStore['snapshot']>) {
+    this.usersById.clear();
+    this.usersByUsername.clear();
+    this.usersByPhoneKey.clear();
+    sessions.clear();
+    state.users.forEach(user => this.saveUser(user));
+    state.sessions.forEach(([key, session]) => sessions.set(key, session));
+    this.vehiclesById = new Map(state.vehicles.map(v => [v.vehicleId, v]));
+  }
+
+  vehicle(id: string) {
+    return this.vehiclesById.get(id);
+  }
+
+  logout(token: string) {
+    sessions.delete(digest(token));
   }
 
   private saveUser(user: StoredUser): void {
@@ -320,6 +320,7 @@ class AuthStore {
       id: user.id,
       username: user.username,
       fullName: user.fullName,
+      avatar: user.avatar,
       country: user.country,
       dialCode: user.dialCode,
       phone: user.phone,
@@ -441,8 +442,8 @@ class AuthStore {
   }
 
   getUserFromToken(token: string): AuthUser | null {
-    const decoded = verifySignedToken(token);
-    if (!decoded) return null;
+    const decoded = sessions.get(digest(token));
+    if (!decoded || decoded.expires <= Date.now()) return null;
     const user = this.usersById.get(decoded.sub);
     if (!user || user.status === 'suspended') return null;
     return this.toPublicUser(user);
@@ -466,6 +467,7 @@ class AuthStore {
     input: {
       role: 'admin' | 'fleet';
       fullName: string;
+      avatar?: string | null;
       fleetName: string;
       username: string;
       country: string;
@@ -536,6 +538,7 @@ class AuthStore {
       id,
       username,
       fullName: input.fullName,
+      avatar: input.avatar ?? undefined,
       country: normPhone.country,
       dialCode: normPhone.dialCode,
       phone: normPhone.phone,
@@ -575,6 +578,7 @@ class AuthStore {
     targetUserId: string,
     input: {
       fullName?: string;
+      avatar?: string | null;
       fleetName?: string;
       country?: string;
       phone?: string;
@@ -688,7 +692,11 @@ class AuthStore {
     }
 
     if (input.fullName) target.fullName = input.fullName;
+    if (input.avatar !== undefined) target.avatar = input.avatar ?? undefined;
     if (input.fleetName) target.fleetName = input.fleetName;
+    if (input.password || input.status === 'suspended') {
+      for (const [key, session] of sessions) if (session.sub === target.id) sessions.delete(key);
+    }
     if (input.password) target.passwordHash = hashPassword(input.password);
     if (input.status) target.status = input.status;
     if (input.expiresAt !== undefined) target.expiresAt = input.expiresAt || undefined;
@@ -954,7 +962,7 @@ class AuthStore {
       vehicleLabel: input.vehicleLabel,
       driverName: input.driverName,
       driverPhone: input.driverPhone || '',
-      pairingCode: generatePairingCode(),
+      pairingCode: '',
       status: 'active',
       createdAt: new Date().toISOString(),
     };
@@ -1013,6 +1021,10 @@ class AuthStore {
       const prevOwner = this.usersById.get(v.ownerUserId);
       if (actor.role === 'admin' && prevOwner?.parentId !== actor.id) {
         return { ok: false, statusCode: 403, error: 'Cannot move trackers outside your subtree.' };
+      }
+      if (v.fleetId !== targetOwner.fleetId) {
+        telemetryStore.removeVehicle(vid);
+        telemetryStore.registerVehicle({ ...v, fleetId: targetOwner.fleetId });
       }
       v.fleetId = targetOwner.fleetId;
       v.fleetName = targetOwner.fleetName;

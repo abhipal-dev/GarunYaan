@@ -1,30 +1,21 @@
 'use client';
+import { LoadingWorkspace, Toast } from '@/components/ui/Feedback';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  ChevronDown,
-  LayoutGrid,
-  LogOut,
-  MapPin,
-  ShieldCheck,
-  Globe,
-} from 'lucide-react';
-import { BrandLogo } from '@/components/BrandLogo';
-import { AppLauncherModal } from '@/components/root/AppLauncherModal';
+import { ChevronDown, LogOut, ShieldCheck, Globe } from 'lucide-react';
+import LiveFleetMap from '@/components/LiveFleetMap';
+import { ThemeToggle, usePreferences } from '@/components/Preferences';
+import { AppsButton, type Launcher } from '@/components/root/AppLauncherModal';
+import { PortalRail } from '@/components/PortalRail';
 import { OverviewSection, type ConsoleSection } from '@/components/root/OverviewSection';
 import { UserManagementSection } from '@/components/root/UserManagementSection';
 import { TrackersManagementSection } from '@/components/root/TrackersManagementSection';
 import { LanguageEditorSection } from '@/components/root/LanguageEditorSection';
-import { clearSession, getStoredToken, getStoredUser } from '@/lib/session';
+import { apiFetch, currentUser as loadUser, clearSession } from '@/lib/session';
 import { ALL_PERMISSIONS } from '@shared/permissions';
-import type {
-  AuthUser,
-  LicensedVehicle,
-  SupportedLanguage,
-  TranslationEntry,
-} from '@shared/types';
+import type { AuthUser, LicensedVehicle, SupportedLanguage, TranslationEntry } from '@shared/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
@@ -35,20 +26,29 @@ interface RootOverviewData {
 }
 
 export default function RootDashboardPage() {
+  const launcher = useRef<Launcher>(null);
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [ready, setReady] = useState(false);
 
   // Active section (default landing page: overview)
-  const [section, setSection] = useState<ConsoleSection>('overview');
-  const [launcherOpen, setLauncherOpen] = useState(false);
-  const [quickDropdownOpen, setQuickDropdownOpen] = useState(false);
+  const initialAction = useRef('');
+  const [section, setSection] = useState<ConsoleSection | 'map'>('overview');
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id === 'home' || id === 'live') setSection('map');
+    if (id === 'users' || id === 'trackers' || id === 'languages') setSection(id);
+  }, []);
+  useEffect(() => {
+    initialAction.current = '';
+  }, [section]);
   const [profileOpen, setProfileOpen] = useState(false);
 
-  const dropdownRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const [lang, setLang] = useState<SupportedLanguage>('en');
+  const { prefs, update } = usePreferences();
+  const lang: SupportedLanguage =
+    prefs.language === 'ar' || prefs.language === 'hi' ? prefs.language : 'en';
   const [translations, setTranslations] = useState<TranslationEntry[]>([]);
   const [data, setData] = useState<RootOverviewData>({
     admins: [],
@@ -72,21 +72,18 @@ export default function RootDashboardPage() {
   );
 
   const loadConsoleData = useCallback(async () => {
-    const token = getStoredToken();
-    const user = getStoredUser();
+    const user = await loadUser();
     setCurrentUser(user);
 
     try {
-      const i18nRes = await fetch(`${API_BASE}/v1/i18n`);
+      const i18nRes = await apiFetch(`${API_BASE}/v1/i18n`);
       if (i18nRes.ok) {
         const i18nJson = await i18nRes.json();
         setTranslations(i18nJson.entries || []);
       }
 
-      if (token && user && user.role === 'root') {
-        const res = await fetch(`${API_BASE}/v1/root/overview`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+      if (user && user.role === 'root') {
+        const res = await apiFetch(`${API_BASE}/v1/root/overview`, {});
         const json = await res.json();
         if (!res.ok) {
           setBanner({ text: json.error || 'Unable to load Root overview.', isError: true });
@@ -111,9 +108,6 @@ export default function RootDashboardPage() {
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setQuickDropdownOpen(false);
-      }
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
         setProfileOpen(false);
       }
@@ -127,31 +121,33 @@ export default function RootDashboardPage() {
     router.push('/login');
   };
 
-  const sectionLabels: Record<ConsoleSection, string> = {
-    overview: t('OVERVIEW', 'Overview'),
+  function navigate(next: ConsoleSection | 'map', action?: string) {
+    initialAction.current = action || '';
+    setSection(next);
+    setBanner(null);
+    history.replaceState(null, '', location.pathname + '#' + (next === 'map' ? 'home' : next));
+    window.scrollTo(0, 0);
+  }
+  const sectionLabels: Record<ConsoleSection | 'map', string> = {
+    map: 'Home',
+    overview: 'Platform',
     users: t('USER_MANAGEMENT', 'User Management'),
     trackers: t('TRACKERS_MANAGEMENT', 'Trackers Management'),
     languages: t('LANGUAGE_EDITOR', 'Language Editor'),
   };
 
-  if (!ready) {
-    return (
-      <div className="gy-ui-shell min-h-screen bg-[#f2f5f9] flex items-center justify-center text-sm text-slate-600">
-        Loading Root Console...
-      </div>
-    );
-  }
+  if (!ready) return <LoadingWorkspace />;
 
   if (!currentUser || currentUser.role !== 'root') {
     return (
-      <div className="gy-ui-shell min-h-screen bg-[#f2f5f9] flex flex-col items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-7 shadow-sm text-center space-y-5">
-          <div className="mx-auto w-12 h-12 rounded-xl bg-blue-50 text-[#1467e8] flex items-center justify-center">
+      <div className="gy-ui-shell min-h-screen bg-canvas flex flex-col items-center justify-center p-6">
+        <div className="max-w-md w-full bg-surface border border-line rounded-2xl p-7 shadow-sm text-center space-y-5">
+          <div className="mx-auto w-12 h-12 rounded-xl bg-tint text-primary flex items-center justify-center">
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="font-display text-2xl font-bold text-[#102c4a]">Root Access Required</h1>
-            <p className="text-sm text-slate-600">
+            <h1 className="font-display text-2xl font-bold text-ink">Root Access Required</h1>
+            <p className="text-sm text-subtle">
               {currentUser
                 ? `Signed in as @${currentUser.username} (${currentUser.role}). Switch to Root to open this console.`
                 : 'Log in with your Root username to open Overview, User Management, Trackers, and Language Editor.'}
@@ -160,7 +156,7 @@ export default function RootDashboardPage() {
           <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
             <Link
               href="/login"
-              className="px-5 py-2.5 rounded-xl bg-[#FF7A00] hover:bg-[#EA580C] text-white text-sm font-semibold"
+              className="px-5 py-2.5 rounded-xl bg-primary hover:brightness-95 text-on-primary text-sm font-semibold"
             >
               {t('LOGIN', 'Log In')}
             </Link>
@@ -168,7 +164,7 @@ export default function RootDashboardPage() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold cursor-pointer"
+                className="px-5 py-2.5 rounded-xl border border-line text-ink hover:bg-canvas text-sm font-semibold cursor-pointer"
               >
                 Switch Account
               </button>
@@ -188,84 +184,51 @@ export default function RootDashboardPage() {
 
   return (
     <div
-      dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      className="gy-ui-shell min-h-screen bg-[#eff3f8] text-[#102c4a] flex flex-col"
+      dir={lang === 'ar' ? 'rtl' : undefined}
+      lang={lang}
+      className="portal dispatch gy-ui-shell min-h-screen bg-canvas text-ink flex flex-col"
     >
-      {/* Clean Modern SaaS App Bar */}
-      <header className="sticky top-0 z-30 bg-[#061a31] text-white border-b border-white/10 shadow-sm">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Left: Brand + Divider + Clean Module Dropdown + Inline Desktop Quick Switch */}
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-            <Link href="/" className="shrink-0">
-              <BrandLogo dark />
-            </Link>
-
-            <span className="hidden sm:block h-6 w-px bg-white/15" />
-
-            {/* Dropdown Selector */}
-            <div ref={dropdownRef} className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setQuickDropdownOpen((o) => !o)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white whitespace-nowrap transition-colors cursor-pointer"
-              >
-                <span>{sectionLabels[section]}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
-              </button>
-
-              {quickDropdownOpen && (
-                <div
-                  style={{ zIndex: 80 }}
-                  className="absolute left-0 mt-2 w-60 rounded-xl bg-white text-[#102c4a] shadow-2xl border border-slate-200 py-1.5 text-xs font-semibold whitespace-nowrap"
-                >
-                  {(['overview', 'users', 'trackers', 'languages'] as ConsoleSection[]).map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => {
-                        setSection(id);
-                        setQuickDropdownOpen(false);
-                        setBanner(null);
-                      }}
-                      className={`w-full text-left px-4 py-2.5 transition-colors cursor-pointer ${
-                        section === id ? 'bg-blue-50 text-[#1467e8]' : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      {sectionLabels[id]}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+      <PortalRail user={currentUser} t={t} active={section} go={(id) => launcher.current?.open(id)} />
+      <header className="appbar sticky top-0 z-30 bg-linear-to-r from-[#06142f] to-[#102d52] text-white border-b border-white/10 shadow-sm">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex gap-2 items-center text-sm text-subtle">
+            GarunYaan / <span>{sectionLabels[section]}</span>
           </div>
-
           {/* Right: Language Selector, 9-Dot Launcher Button, Crisp Account Menu */}
-          <div className="flex items-center gap-2.5 text-xs font-semibold shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2.5 text-xs font-semibold shrink-0">
             {/* Language Dropdown */}
             <div className="flex items-center gap-1.5 bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl px-2.5 py-1.5">
-              <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+              <Globe className="hidden sm:block w-3.5 h-3.5 text-sky-300 shrink-0" />
               <select
                 aria-label="Language"
                 value={lang}
-                onChange={(e) => setLang(e.target.value as SupportedLanguage)}
-                className="bg-transparent text-white text-xs font-semibold outline-none cursor-pointer"
+                onChange={(e) => update({ language: e.target.value })}
+                className="w-16 sm:w-auto bg-transparent text-white text-xs font-semibold outline-none cursor-pointer"
               >
-                <option value="en" className="text-[#102c4a]">English</option>
-                <option value="ar" className="text-[#102c4a]">العربية</option>
-                <option value="hi" className="text-[#102c4a]">हिन्दी</option>
+                <option value="en" className="text-ink">
+                  English
+                </option>
+                <option value="ar" className="text-ink">
+                  العربية
+                </option>
+                <option value="hi" className="text-ink">
+                  हिन्दी
+                </option>
               </select>
             </div>
 
-            {/* 9-Dot Module Launcher Button */}
-            <button
-              type="button"
-              aria-label="Open module launcher"
-              onClick={() => setLauncherOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-[#1467e8] border border-white/15 text-white whitespace-nowrap transition-colors cursor-pointer"
-            >
-              <LayoutGrid className="w-4 h-4" />
-              <span className="hidden md:inline">Modules</span>
-            </button>
+            <ThemeToggle />
+            <AppsButton
+              launcherRef={launcher}
+              users={[...data.admins, ...data.fleets]}
+              vehicles={data.vehicles}
+              user={currentUser}
+              active={section}
+              t={t}
+              onSelect={(id) => {
+                if (id !== 'phone' && id !== 'preview') navigate(id);
+              }}
+            />
 
             {/* Profile Pill & Properly Sized Popover */}
             <div ref={profileRef} className="relative">
@@ -275,7 +238,7 @@ export default function RootDashboardPage() {
                 onClick={() => setProfileOpen((o) => !o)}
                 className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white transition-colors cursor-pointer"
               >
-                <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FF7A00] to-[#EA580C] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FF7A00] to-[#EA580C] text-white text-xs font-bold flex items-center justify-center shrink-0">
                   {initials || 'GY'}
                 </span>
                 <span className="hidden md:inline text-xs font-semibold whitespace-nowrap">
@@ -287,25 +250,19 @@ export default function RootDashboardPage() {
               {profileOpen && (
                 <div
                   style={{ zIndex: 80, minWidth: '230px' }}
-                  className="absolute right-0 mt-2 w-60 rounded-2xl bg-white text-[#102c4a] shadow-2xl border border-slate-200 p-2 text-xs whitespace-nowrap space-y-1"
+                  className="absolute right-0 mt-2 w-60 rounded-2xl bg-surface text-ink shadow-2xl border border-line p-2 text-xs whitespace-nowrap space-y-1"
                 >
-                  <div className="px-3 py-2.5 border-b border-slate-100">
-                    <div className="font-bold text-sm text-[#102c4a]">{currentUser.fullName}</div>
-                    <div className="text-slate-500 mt-0.5">
+                  <div className="px-3 py-2.5 border-b border-line">
+                    <div className="font-bold text-sm text-ink">{currentUser.fullName}</div>
+                    <div className="text-subtle mt-0.5">
                       @{currentUser.username} · {currentUser.country} ({currentUser.role})
                     </div>
                   </div>
-                  <Link
-                    href="/fleet"
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 font-semibold text-[#102c4a]"
-                  >
-                    <MapPin className="w-4 h-4 text-[#FF7A00] shrink-0" />
-                    <span>{t('LIVE_MAP', 'Live Map')}</span>
-                  </Link>
+
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-700 font-semibold cursor-pointer text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-700 font-semibold cursor-pointer text-start"
                   >
                     <LogOut className="w-4 h-4 shrink-0" />
                     <span>{t('LOGOUT', 'Sign Out')}</span>
@@ -318,35 +275,32 @@ export default function RootDashboardPage() {
       </header>
 
       {/* Main Content — Full Width & Height */}
-      <main className="flex-1 w-full px-4 sm:px-5 py-4 flex flex-col gap-4 min-h-0">
-        {banner && (
-          <div
-            className={`p-3.5 rounded-xl border text-xs sm:text-sm font-medium ${
-              banner.isError
-                ? 'bg-rose-50 border-rose-200 text-rose-700'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-            }`}
-          >
-            {banner.text}
-          </div>
-        )}
+      <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 py-6 flex flex-col gap-4 min-h-0">
+        {banner && <Toast notice={banner} dismiss={() => setBanner(null)} />}
 
+        {section === 'map' && (
+          <LiveFleetMap
+            registry={data.vehicles}
+            liveOnly
+            canReadHistory
+            speedUnit={prefs.unit === 'mph' ? 'mph' : 'kmh'}
+          />
+        )}
         {section === 'overview' && (
           <OverviewSection
             admins={data.admins}
             fleets={data.fleets}
             vehicles={data.vehicles}
             translations={translations}
-            onNavigate={(next) => {
-              setSection(next);
-              setBanner(null);
-            }}
+            onNavigate={navigate}
             t={t}
           />
         )}
 
         {section === 'users' && (
           <UserManagementSection
+            initialAction={initialAction.current}
+            vehicles={data?.vehicles}
             actorRole={currentUser.role}
             actorPermissions={currentUser.permissions || ALL_PERMISSIONS}
             actorLicense={currentUser.license}
@@ -359,7 +313,8 @@ export default function RootDashboardPage() {
 
         {section === 'trackers' && (
           <TrackersManagementSection
-            fleets={[...data.admins, ...data.fleets]}
+            initialAction={initialAction.current}
+            fleets={data.fleets}
             vehicles={data.vehicles}
             onRefresh={loadConsoleData}
             onMessage={showMessage}
@@ -376,19 +331,6 @@ export default function RootDashboardPage() {
           />
         )}
       </main>
-
-      {/* Placed AFTER <main> with zIndex 9999 so background content never overlaps */}
-      <AppLauncherModal
-        open={launcherOpen}
-        activeSection={section}
-        onClose={() => setLauncherOpen(false)}
-        onSelectSection={(next) => {
-          setSection(next);
-          setBanner(null);
-        }}
-        onOpenExternal={(href) => router.push(href)}
-        t={t}
-      />
     </div>
   );
 }

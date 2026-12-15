@@ -1,7 +1,12 @@
 # Dependencies & build outputs
 node_modules/
+vendor/
+.gradle/
+*.apk
+*.aab
 .next/
-.next-verify/
+.next-dev/
+.next-verify*/
 *.tsbuildinfo
 out/
 dist/
