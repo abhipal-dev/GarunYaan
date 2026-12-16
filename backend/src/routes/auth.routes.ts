@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { loginSchema, signupSchema } from '../schemas/auth.schema.js';
+import { loginSchema, resetPasswordSchema, signupSchema } from '../schemas/auth.schema.js';
 import { authStore } from '../services/authStore.js';
 
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
@@ -53,6 +53,20 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       token: browser ? undefined : result.token,
       user: result.user,
     });
+  });
+
+  app.post('/v1/auth/reset-password', async (request, reply) => {
+    const parsed = resetPasswordSchema.safeParse(request.body);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0]?.message || 'Invalid reset fields';
+      return reply.status(422).send({ error: firstIssue });
+    }
+
+    const res = authStore.resetPassword(parsed.data);
+    if (!res.ok) {
+      return reply.status(res.statusCode).send({ error: res.error });
+    }
+    return reply.status(200).send({ status: 'ok', message: 'Password updated successfully.' });
   });
 
   app.get('/v1/auth/me', async (request, reply) => {

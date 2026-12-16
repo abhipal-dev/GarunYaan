@@ -72,14 +72,22 @@ export default function LoginPage() {
             placeholder="Enter username or mobile number"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
-            className="w-full px-3.5 py-2.5 text-sm text-ink rounded-xl border border-line focus:border-[#1d4ed8] outline-none bg-surface"
+            className="w-full px-3.5 py-2.5 text-sm text-ink rounded-xl border border-line outline-none bg-surface transition-[border-color,box-shadow] focus:border-primary focus:ring-3 focus:ring-[var(--ring)]"
           />
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="password" className="block text-xs font-semibold text-ink">
-            Password
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="password" className="block text-xs font-semibold text-ink">
+              Password
+            </label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <div className="relative">
             <input
               id="password"
@@ -89,7 +97,7 @@ export default function LoginPage() {
               placeholder="Enter password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full pr-12 px-3.5 py-2.5 text-sm text-ink rounded-xl border border-line focus:border-[#1d4ed8] outline-none bg-surface"
+              className="w-full pr-12 px-3.5 py-2.5 text-sm text-ink rounded-xl border border-line outline-none bg-surface transition-[border-color,box-shadow] focus:border-primary focus:ring-3 focus:ring-[var(--ring)]"
             />
             <button
               type="button"

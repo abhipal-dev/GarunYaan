@@ -87,7 +87,7 @@ export default function SignupPage() {
             placeholder="e.g. Rajesh Sharma"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            className="w-full px-3 py-2.5 text-sm text-ink rounded-lg border border-line focus:border-primary outline-none bg-surface"
+            className="w-full px-3.5 py-2.5 text-sm text-ink rounded-xl border border-line outline-none bg-surface transition-[border-color,box-shadow] focus:border-primary focus:ring-3 focus:ring-[var(--ring)]"
           />
         </div>
 
@@ -102,7 +102,7 @@ export default function SignupPage() {
             placeholder="e.g. Sharma Transport"
             value={fleetName}
             onChange={(e) => setFleetName(e.target.value)}
-            className="w-full px-3 py-2.5 text-sm text-ink rounded-lg border border-line focus:border-primary outline-none bg-surface"
+            className="w-full px-3.5 py-2.5 text-sm text-ink rounded-xl border border-line outline-none bg-surface transition-[border-color,box-shadow] focus:border-primary focus:ring-3 focus:ring-[var(--ring)]"
           />
         </div>
 
@@ -117,7 +117,7 @@ export default function SignupPage() {
             placeholder="e.g. sharma_transport"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            className="w-full px-3 py-2.5 text-sm text-ink rounded-lg border border-line focus:border-primary outline-none bg-surface"
+            className="w-full px-3.5 py-2.5 text-sm text-ink rounded-xl border border-line outline-none bg-surface transition-[border-color,box-shadow] focus:border-primary focus:ring-3 focus:ring-[var(--ring)]"
           />
         </div>
 
@@ -142,7 +142,7 @@ export default function SignupPage() {
               placeholder="Minimum 6 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full pr-12 px-3 py-2.5 text-sm text-ink rounded-lg border border-line focus:border-primary outline-none bg-surface"
+              className="w-full pr-12 px-3.5 py-2.5 text-sm text-ink rounded-xl border border-line outline-none bg-surface transition-[border-color,box-shadow] focus:border-primary focus:ring-3 focus:ring-[var(--ring)]"
             />
             <button
               type="button"

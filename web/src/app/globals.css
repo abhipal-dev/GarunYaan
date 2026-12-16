@@ -154,8 +154,13 @@ button:active:not(:disabled) {
   transform: translateY(1px);
 }
 :focus-visible {
-  outline: 3px solid var(--primary);
-  outline-offset: 3px;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+input:not([type='checkbox'], [type='radio']):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
 }
 input {
   accent-color: var(--primary);

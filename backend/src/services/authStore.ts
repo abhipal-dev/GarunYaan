@@ -414,11 +414,7 @@ class AuthStore {
     return { ok: true, token: signToken(publicUser), user: publicUser };
   }
 
-  login(identifier: string, password: string): {
-    ok: true;
-    token: string;
-    user: AuthUser;
-  } | { ok: false; error: string } {
+  private findUserByIdentifier(identifier: string): StoredUser | undefined {
     const cleanedPhone = identifier.trim().replace(/[\s()-]/g, '');
     let user = this.usersByUsername.get(normalizeUsername(identifier));
 
@@ -428,6 +424,15 @@ class AuthStore {
         this.usersByPhoneKey.get(cleanedPhone.replace(/^\+/, '')) ||
         this.usersByPhoneKey.get(`+91${cleanedPhone.replace(/^91/, '')}`);
     }
+    return user;
+  }
+
+  login(identifier: string, password: string): {
+    ok: true;
+    token: string;
+    user: AuthUser;
+  } | { ok: false; error: string } {
+    const user = this.findUserByIdentifier(identifier);
 
     if (!user || !verifyPassword(password, user.passwordHash)) {
       return { ok: false, error: 'Invalid username / mobile number or password.' };
@@ -439,6 +444,40 @@ class AuthStore {
 
     const publicUser = this.toPublicUser(user);
     return { ok: true, token: signToken(publicUser), user: publicUser };
+  }
+
+  resetPassword(input: {
+    identifier: string;
+    verification: string;
+    newPassword: string;
+  }): { ok: true } | { ok: false; statusCode: number; error: string } {
+    const user = this.findUserByIdentifier(input.identifier);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'No account found with that username or mobile.' };
+    }
+    if (user.status === 'suspended') {
+      return { ok: false, statusCode: 403, error: 'This account is suspended.' };
+    }
+
+    const cleanVerify = input.verification.trim().toLowerCase();
+    const digitsVerify = input.verification.replace(/[\s()-]/g, '').replace(/^\+/, '');
+    const fleetMatches = user.fleetName.trim().toLowerCase() === cleanVerify;
+    const fullNameMatches = user.fullName.trim().toLowerCase() === cleanVerify;
+    const phoneMatches =
+      Boolean(user.phone) &&
+      (digitsVerify === user.phone ||
+        digitsVerify === `${user.dialCode.replace('+', '')}${user.phone}`);
+
+    if (!fleetMatches && !fullNameMatches && !phoneMatches) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'Verification did not match your fleet name, owner name, or saved phone.',
+      };
+    }
+
+    user.passwordHash = hashPassword(input.newPassword);
+    return { ok: true };
   }
 
   getUserFromToken(token: string): AuthUser | null {

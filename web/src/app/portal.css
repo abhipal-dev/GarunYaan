@@ -9,12 +9,8 @@
   --plot-motion: #14848b;
   --plot-activity: #bc4081;
   --rail: 76px;
-  --accent: #7047ff;
-  --primary: #6540e7;
-  --primary-fg: #fff;
   --radius: 17px;
   --row: 12px;
-  --tint: color-mix(in srgb, var(--accent) 9%, var(--surface));
   --shadow: 0 2px 5px #19103a04;
   padding-inline-start: var(--rail);
   background: var(--background);
@@ -43,8 +39,6 @@
   --plot-distance: #ba98ff;
   --plot-motion: #50cbd1;
   --plot-activity: #fa91c5;
-  --primary: #a68cff;
-  --primary-fg: #191134;
 }
 .portal :is(input, button, select, textarea, table, .font-display, h1, h2, h3) {
   font-family: inherit;

@@ -77,7 +77,7 @@ export function AccountLayout({
             {signup ? 'Log in' : 'Create account'}
           </Link>
         </div>
-        <div className="mx-auto w-full max-w-[490px] rounded-2xl bg-surface border border-line/80 p-6 sm:p-9 shadow-[0_16px_55px_#1235640d] space-y-6 [&_input:focus]:ring-2 [&_input:focus]:ring-blue-100">
+        <div className="mx-auto w-full max-w-[490px] rounded-2xl bg-surface border border-line/80 p-6 sm:p-9 shadow-[0_16px_55px_#1235640d] space-y-6">
           {children}
         </div>
         <footer className="flex items-center justify-between text-xs text-subtle">

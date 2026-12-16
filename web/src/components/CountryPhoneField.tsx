@@ -28,7 +28,7 @@ export function CountryPhoneField({
         {label}{' '}
         {!requiredPhone && <span className="text-subtle font-normal">(optional, saved on profile)</span>}
       </label>
-      <div className="flex rounded-lg border border-line overflow-hidden bg-surface focus-within:border-primary">
+      <div className="flex rounded-xl border border-line overflow-hidden bg-surface transition-[border-color,box-shadow] focus-within:border-primary focus-within:ring-3 focus-within:ring-[var(--ring)]">
         <select
           aria-label="Country"
           value={country}

@@ -135,3 +135,9 @@ export const moveVehiclesSchema = z.object({
   vehicleIds: z.array(z.string().trim().min(1)).min(1),
   targetFleetId: z.string().trim().min(1),
 });
+
+export const resetPasswordSchema = z.object({
+  identifier: z.string().trim().min(2, 'Enter your username or mobile number'),
+  verification: z.string().trim().min(2, 'Enter your fleet name or saved mobile number to verify'),
+  newPassword: z.string().min(6, 'New password must be at least 6 characters').max(128),
+});
