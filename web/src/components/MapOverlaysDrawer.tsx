@@ -26,7 +26,7 @@ export function MapOverlaysDrawer({
   onChanged,
   onFocusCoords,
 }: MapOverlaysDrawerProps) {
-  const { icons } = useIconLibrary();
+  const { icons } = useIconLibrary(open);
   const [tab, setTab] = useState<'landmarks' | 'geofences'>('landmarks');
   const [name, setName] = useState('');
   const [lat, setLat] = useState(defaultCenter.lat.toFixed(5));

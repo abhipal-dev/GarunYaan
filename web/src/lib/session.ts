@@ -19,7 +19,7 @@ export function wsBaseUrl(): string {
 
 export async function apiFetch(url: string, init?: RequestInit) {
   const res = await fetch(url, { ...init, credentials: 'include', cache: 'no-store' });
-  if (res.status === 401 && !url.includes('/v1/auth/')) {
+  if (res.status === 401 && !url.includes('/v1/auth/') && window.location.hash !== '#preview') {
     window.location.replace('/login');
   }
   return res;

@@ -13,11 +13,15 @@ export function notifyIconsChanged() {
   }
 }
 
-export function useIconLibrary() {
+export function useIconLibrary(enabled = true) {
   const [icons, setIcons] = useState<ManagedIcon[]>(DEFAULT_ICONS);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
 
   const refresh = useCallback(async () => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     try {
       const res = await apiFetch(`${API_BASE}/v1/icons`);
       if (res.ok) {
@@ -31,16 +35,20 @@ export function useIconLibrary() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     refresh();
     const onChange = () => {
       refresh();
     };
     window.addEventListener(ICONS_EVENT, onChange);
     return () => window.removeEventListener(ICONS_EVENT, onChange);
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   return { icons, loading, refresh };
 }

@@ -7,6 +7,7 @@ import type { ColumnDef, RowSelectionState } from '@tanstack/react-table';
 import { TrackerAnalytics as Charts } from './TrackerAnalytics';
 import { defaultLimits, healthIssues } from '@shared/health';
 import { usePreferences } from './Preferences';
+import Link from 'next/link';
 import { apiFetch, API_BASE } from '@/lib/session';
 import maplibregl from 'maplibre-gl';
 import type { TelemetryPoint, VehicleLiveState } from '@shared/types';
@@ -39,6 +40,10 @@ import {
   MapPin,
   WifiOff,
   SlidersHorizontal,
+  AlertTriangle,
+  LayoutPanelLeft,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 const TrackerAnalytics = React.memo(Charts);
 function located(v: VehicleLiveState) {
@@ -163,12 +168,14 @@ export default function LiveFleetMap({
   liveOnly = false,
   canReadHistory = true,
   speedUnit = 'kmh',
+  publicPreview = false,
   onOpenHistory,
 }: {
   registry: LicensedVehicle[];
   liveOnly?: boolean;
   canReadHistory?: boolean;
   speedUnit?: 'kmh' | 'mph';
+  publicPreview?: boolean;
   onOpenHistory?: (vehicleId: string) => void;
 }) {
   const { prefs, update } = usePreferences();
@@ -193,6 +200,7 @@ export default function LiveFleetMap({
     speedUnit === 'mph' ? Math.round(kmh / 1.609344) + ' mph' : kmh + ' km/h';
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const monitorToolsRef = useRef<HTMLDivElement | null>(null);
   const centeredId = useRef<string | undefined>(undefined);
   const iconMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const overlayMarkersRef = useRef<maplibregl.Marker[]>([]);
@@ -200,7 +208,25 @@ export default function LiveFleetMap({
   const markerAnimRef = useRef<
     Map<string, { lng: number; lat: number; heading: number; raf?: number }>
   >(new Map());
-  const { icons: iconCatalog } = useIconLibrary();
+  useEffect(() => {
+    if (!customize) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (monitorToolsRef.current && !monitorToolsRef.current.contains(event.target as Node)) {
+        setCustomize(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCustomize(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [customize]);
+
+  const { icons: iconCatalog } = useIconLibrary(!publicPreview);
   const [landmarks, setLandmarks] = useState<LandmarkPin[]>([]);
   const [geofences, setGeofences] = useState<GeofenceZone[]>([]);
   const [overlaysOpen, setOverlaysOpen] = useState(false);
@@ -210,6 +236,7 @@ export default function LiveFleetMap({
   const [homeCalloutOpen, setHomeCalloutOpen] = useState(false);
 
   const loadOverlays = useCallback(async () => {
+    if (publicPreview) return;
     try {
       const [lmRes, gfRes] = await Promise.all([
         apiFetch(`${API_BASE}/v1/landmarks`),
@@ -224,11 +251,11 @@ export default function LiveFleetMap({
         setGeofences(j.geofences || []);
       }
     } catch {}
-  }, []);
+  }, [publicPreview]);
 
   useEffect(() => {
-    loadOverlays();
-  }, [loadOverlays]);
+    if (!publicPreview) loadOverlays();
+  }, [loadOverlays, publicPreview]);
   const vehicleIconById = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of registry) {
@@ -237,12 +264,19 @@ export default function LiveFleetMap({
     return map;
   }, [registry]);
 
-  const [mode, setMode] = useState('live');
+  const [mode, setMode] = useState(publicPreview ? 'preview' : 'live');
   const [sample, setSample] = useState<VehicleLiveState | null>(null);
   const preview = mode === 'preview';
-  const phone = !liveOnly && mode === 'phone';
+  const phone = !liveOnly && !publicPreview && mode === 'phone';
   useEffect(() => {
     const readMode = () => {
+      if (publicPreview) {
+        setAttention(false);
+        setMode('preview');
+        setSelectedVehicleId((prev) => prev || 'preview-0');
+        setFollow(true);
+        return;
+      }
       const hash = window.location.hash;
       setAttention(false);
       setMode(hash === '#phone' ? 'phone' : hash === '#preview' ? 'preview' : 'live');
@@ -260,7 +294,7 @@ export default function LiveFleetMap({
     readMode();
     window.addEventListener('hashchange', readMode);
     return () => window.removeEventListener('hashchange', readMode);
-  }, [liveOnly]);
+  }, [liveOnly, publicPreview]);
   const demo = phone || preview;
   const { live, connection } = useLiveVehicles(!demo);
   const switchDemo = () => {
@@ -1126,38 +1160,166 @@ export default function LiveFleetMap({
   ];
   return (
     <section className="tracking" data-map-first={prefs.mapFirst} data-focus-map={focusMap}>
-      <div className="gy-monitor-bar">
-        <button aria-pressed={attention} onClick={() => {
-          setAttention(!attention); setQuery(''); setFilter('All'); setSelectedVehicleId(null);
-        }}>Needs attention · {issues.size}</button>
-        <button aria-pressed={prefs.mapFirst} onClick={() => update({mapFirst: !prefs.mapFirst})}>Map first</button>
-        <button aria-expanded={customize} onClick={() => setCustomize(!customize)}>Customize</button>
-        <button aria-pressed={focusMap} onClick={() => setFocusMap(!focusMap)}>{focusMap ? 'Exit focus' : 'Focus map'}</button>
+      <div ref={monitorToolsRef} className="space-y-2.5">
+        <div className="gy-monitor-bar">
+          <button
+            type="button"
+            className="gy-attention-btn"
+            data-has-issues={issues.size > 0}
+            aria-pressed={attention}
+            onClick={() => {
+              setAttention(!attention);
+              setQuery('');
+              setFilter('All');
+              setSelectedVehicleId(null);
+            }}
+          >
+            <AlertTriangle size={14} />
+            <span>Needs attention</span>
+            <span className="gy-attention-count">{issues.size}</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={prefs.mapFirst}
+            onClick={() => update({ mapFirst: !prefs.mapFirst })}
+          >
+            <LayoutPanelLeft size={14} />
+            <span>Map first</span>
+          </button>
+          <button
+            type="button"
+            aria-expanded={customize}
+            onClick={() => setCustomize(!customize)}
+          >
+            <SlidersHorizontal size={14} />
+            <span>Customize</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={focusMap}
+            onClick={() => setFocusMap(!focusMap)}
+          >
+            {focusMap ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            <span>{focusMap ? 'Exit focus' : 'Focus map'}</span>
+          </button>
+        </div>
+
+        {customize && !focusMap && (
+          <div className="gy-customize" role="region" aria-label="Customize dashboard">
+            <div className="gy-customize-head">
+              <div>
+                <strong>Customize cards &amp; thresholds</strong>
+                <small>Applies to this browser only. Speed is measured in km/h.</small>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => update({ limits: defaultLimits, hiddenStats: [], mapFirst: false })}
+                >
+                  Restore defaults
+                </button>
+                <button
+                  type="button"
+                  className="gy-customize-close"
+                  aria-label="Close customize panel"
+                  onClick={() => setCustomize(false)}
+                >
+                  <X size={14} />
+                  <span>Done</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="gy-customize-row">
+              <span className="gy-customize-label">Summary cards</span>
+              <div className="gy-customize-checks">
+                {labels.map((label) => (
+                  <label key={label}>
+                    <input
+                      type="checkbox"
+                      checked={!prefs.hiddenStats.includes(label)}
+                      onChange={(e) =>
+                        update({
+                          hiddenStats: e.target.checked
+                            ? prefs.hiddenStats.filter((x) => x !== label)
+                            : [...prefs.hiddenStats, label],
+                        })
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="gy-customize-row">
+              <span className="gy-customize-label">Live attention thresholds</span>
+              <div className="gy-customize-checks">
+                {(['battery', 'speed', 'accuracy'] as const).map((key) => (
+                  <label key={key}>
+                    {{ battery: 'Battery ≤ %', speed: 'Speed > km/h', accuracy: 'GPS error > m' }[key]}
+                    <input
+                      type="number"
+                      min={1}
+                      max={key === 'battery' ? 100 : 999}
+                      key={prefs.limits[key]}
+                      defaultValue={prefs.limits[key]}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.currentTarget.blur();
+                      }}
+                      onBlur={(e) => {
+                        if (e.target.validity.valid && e.target.value) {
+                          update({ limits: { ...prefs.limits, [key]: e.target.valueAsNumber } });
+                        } else {
+                          e.target.value = String(prefs.limits[key]);
+                        }
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {attention && !focusMap && (
+          <div className="gy-issue-list" role="region" aria-label="Trackers needing attention">
+            <div className="gy-customize-head">
+              <div>
+                <strong>Trackers needing attention ({issues.size})</strong>
+                <small>Click a tracker below to highlight and follow it on the map.</small>
+              </div>
+              <button
+                type="button"
+                aria-label="Close attention panel"
+                onClick={() => setAttention(false)}
+              >
+                <X size={14} />
+                <span>Close</span>
+              </button>
+            </div>
+            <div className="gy-issue-chips">
+              {visible.length === 0 && (
+                <span className="text-xs text-subtle">No matching trackers need attention.</span>
+              )}
+              {visible.map((v) => (
+                <button
+                  type="button"
+                  key={v.vehicleId}
+                  onClick={() => {
+                    setSelectedVehicleId(v.vehicleId);
+                    setFollow(true);
+                  }}
+                >
+                  <AlertTriangle size={13} />
+                  <b>{v.registrationNumber}</b>
+                  <span>· {issues.get(v.vehicleId)?.join(' · ')}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-      {customize && !focusMap && <div className="gy-customize">
-        <strong>Summary cards</strong>
-        {labels.map(label => <label key={label}><input type="checkbox"
-          checked={!prefs.hiddenStats.includes(label)}
-          onChange={e => update({hiddenStats:e.target.checked ? prefs.hiddenStats.filter(x => x !== label) : [...prefs.hiddenStats,label]})}/> {label}</label>)}
-        <strong>Live attention thresholds</strong>
-        <small>Applies to this browser only. Speed is measured in km/h.</small>
-        {(['battery','speed','accuracy'] as const).map(key =>
-          <label key={key}>{{battery:'Battery ≤ %',speed:'Speed > km/h',accuracy:'GPS error > m'}[key]}
-            <input type="number" min={1} max={key === 'battery' ? 100 : 999} key={prefs.limits[key]} defaultValue={prefs.limits[key]}
-              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
-              onBlur={e => {
-                if (e.target.validity.valid && e.target.value) update({limits:{...prefs.limits,[key]:e.target.valueAsNumber}});
-                else e.target.value = String(prefs.limits[key]);
-              }}/>
-          </label>)}
-        <button onClick={() => update({limits:defaultLimits,hiddenStats:[],mapFirst:false})}>Restore defaults</button>
-      </div>}
-      {attention && !focusMap && <div className="gy-issue-list">
-        {visible.length === 0 && <span>No matching issues</span>}
-        {visible.map(v => <button key={v.vehicleId} onClick={() => {setSelectedVehicleId(v.vehicleId); setFollow(true)}}>
-          <b>{v.registrationNumber}</b> · {issues.get(v.vehicleId)?.join(' · ')}
-        </button>)}
-      </div>}
       <div className="tracker-stats">
         {labels.map((l, i) => {
           if (prefs.hiddenStats.includes(l)) return null;
@@ -1186,11 +1348,18 @@ export default function LiveFleetMap({
           icon={RadioTower}
           initialPageSize={25}
           topActions={
-            !phone && (
-              <button className="table-tool demo-switch" aria-pressed={preview} onClick={switchDemo}>
+            publicPreview ? (
+              <Link href="/signup" className="table-tool demo-switch">
                 <FlaskConical size={14} />
-                {preview ? 'Exit demo' : 'Try demo'}
-              </button>
+                Create free account
+              </Link>
+            ) : (
+              !phone && (
+                <button className="table-tool demo-switch" aria-pressed={preview} onClick={switchDemo}>
+                  <FlaskConical size={14} />
+                  {preview ? 'Exit demo' : 'Try demo'}
+                </button>
+              )
             )
           }
           preferenceKey="gy.tracker.list"
@@ -1283,22 +1452,24 @@ export default function LiveFleetMap({
               </button>
             )}
           </div>
-          <MapOverlaysDrawer
-            open={overlaysOpen}
-            onClose={() => setOverlaysOpen(false)}
-            landmarks={landmarks}
-            geofences={geofences}
-            defaultCenter={
-              selectedVehicle && located(selectedVehicle)
-                ? { lat: selectedVehicle.lat, lng: selectedVehicle.lng }
-                : { lat: 27.1767, lng: 78.0081 }
-            }
-            onChanged={loadOverlays}
-            onFocusCoords={(lat, lng) => {
-              setFollow(false);
-              mapRef.current?.easeTo({ center: [lng, lat], zoom: 15, animate: !prefs.reduce });
-            }}
-          />
+          {!demo && !publicPreview && (
+            <MapOverlaysDrawer
+              open={overlaysOpen}
+              onClose={() => setOverlaysOpen(false)}
+              landmarks={landmarks}
+              geofences={geofences}
+              defaultCenter={
+                selectedVehicle && located(selectedVehicle)
+                  ? { lat: selectedVehicle.lat, lng: selectedVehicle.lng }
+                  : { lat: 27.1767, lng: 78.0081 }
+              }
+              onChanged={loadOverlays}
+              onFocusCoords={(lat, lng) => {
+                setFollow(false);
+                mapRef.current?.easeTo({ center: [lng, lat], zoom: 15, animate: !prefs.reduce });
+              }}
+            />
+          )}
           <div className="relative flex-1 min-h-[360px] flex flex-col">
             <div className="tracker-canvas flex-1 min-h-[360px] w-full" ref={mapContainerRef} />
             {showAlertsOnMap && selectedHomeAlert && Boolean(homeAlertSelection[selectedHomeAlert.id]) && (

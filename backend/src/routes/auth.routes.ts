@@ -84,24 +84,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/v1/auth/demo-status', async () => {
     return {
-      enabled: settingsStore.isPublicFleetDemoEnabled() && authStore.hasDemoFleet(),
+      enabled: settingsStore.isPublicFleetDemoEnabled(),
     };
-  });
-
-  app.post('/v1/auth/demo', async (request, reply) => {
-    if (!settingsStore.isPublicFleetDemoEnabled()) {
-      return reply.status(403).send({ error: 'Public fleet demo is currently disabled.' });
-    }
-    const result = authStore.loginDemoFleet();
-    if (!result.ok) {
-      return reply.status(404).send({ error: result.error });
-    }
-    const browser = Boolean(request.headers.origin);
-    if (browser) reply.header('Set-Cookie', sessionCookieHeader(result.token, request));
-    return reply.status(200).send({
-      token: browser ? undefined : result.token,
-      user: result.user,
-    });
   });
 
   app.get('/v1/admin/settings', async (request, reply) => {
@@ -179,9 +163,6 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     if (!actor) {
       return reply.status(401).send({ error: 'Unauthorized' });
     }
-    if (actor.id === 'usr_fleet_demo' && settingsStore.isPublicFleetDemoEnabled()) {
-      return reply.status(403).send({ error: 'Profile details are locked on the shared public demo account.' });
-    }
 
     const parsed = updateProfileSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -201,9 +182,6 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     const actor = authStore.getUserFromToken(token);
     if (!actor) {
       return reply.status(401).send({ error: 'Unauthorized' });
-    }
-    if (actor.id === 'usr_fleet_demo' && settingsStore.isPublicFleetDemoEnabled()) {
-      return reply.status(403).send({ error: 'Password changes are disabled on the shared public demo account.' });
     }
 
     const parsed = changePasswordSchema.safeParse(request.body);

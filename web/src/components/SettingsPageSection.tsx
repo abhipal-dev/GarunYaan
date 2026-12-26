@@ -53,7 +53,6 @@ export function SettingsPageSection({
   const [savingDemoSetting, setSavingDemoSetting] = useState(false);
 
   const isAdminOrRoot = user.role === 'root' || user.role === 'admin';
-  const isSharedDemoAccount = user.id === 'usr_fleet_demo';
 
   useEffect(() => {
     if (!isAdminOrRoot) return;
@@ -267,12 +266,6 @@ export function SettingsPageSection({
                   </div>
                 </div>
 
-                {isSharedDemoAccount && (
-                  <div className="rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-xs text-subtle">
-                    Profile &amp; password updates are locked on the shared public demo account.
-                  </div>
-                )}
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label className="block space-y-1 text-xs font-semibold text-ink">
                     <span>Full Name</span>
@@ -309,7 +302,7 @@ export function SettingsPageSection({
                 <div className="flex justify-end pt-1">
                   <button
                     type="submit"
-                    disabled={savingProfile || isSharedDemoAccount}
+                    disabled={savingProfile}
                     className="px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:brightness-95 disabled:opacity-60 cursor-pointer"
                   >
                     {savingProfile ? 'Saving...' : 'Save Profile'}
@@ -376,7 +369,7 @@ export function SettingsPageSection({
                 <div className="flex justify-end pt-1">
                   <button
                     type="submit"
-                    disabled={savingPassword || isSharedDemoAccount}
+                    disabled={savingPassword}
                     className="px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:brightness-95 disabled:opacity-60 cursor-pointer"
                   >
                     {savingPassword ? 'Updating...' : 'Update Password'}
@@ -532,26 +525,27 @@ export function SettingsPageSection({
           {tab === 'demo' && isAdminOrRoot && (
             <div className="bg-surface border border-line rounded-2xl p-6 space-y-4">
               <div className="pb-3 border-b border-line">
-                <h3 className="text-base font-bold text-ink">Public Fleet Demo Access</h3>
+                <h3 className="text-base font-bold text-ink">Public Fleet Preview</h3>
                 <p className="text-xs text-subtle mt-1">
-                  Let visitors explore GarunYaan without signing up by logging into the shared{' '}
-                  <strong>Agra Logistics</strong> (<code>@agra_fleet</code>) fleet account.
+                  Let visitors explore the simulated <strong>Fleet Preview</strong> (
+                  <code>/fleet#preview</code>) without registration, then prompt them to create a
+                  free account for full access and phone pairing.
                 </p>
               </div>
 
               <label className="flex items-center justify-between gap-4 py-2 cursor-pointer">
                 <div>
                   <div className="text-sm font-semibold text-ink">
-                    Enable &ldquo;Try Live Fleet Demo&rdquo; on login page
+                    Enable &ldquo;Try Fleet Preview&rdquo; on Home, Login &amp; Signup
                   </div>
                   <div className="text-xs text-subtle">
-                    When turned on, anyone can click Try Live Fleet Demo on /login. Password and
-                    profile edits on that shared demo account stay locked automatically.
+                    Shows the simulated 12-vehicle Fleet Preview button publicly without exposing
+                    any real account or Neon database records.
                   </div>
                 </div>
                 <input
                   type="checkbox"
-                  aria-label="Enable Try Live Fleet Demo on login page"
+                  aria-label="Enable Try Fleet Preview on Home, Login and Signup"
                   disabled={publicDemoEnabled === null || savingDemoSetting}
                   checked={Boolean(publicDemoEnabled)}
                   onChange={(e) => handleTogglePublicDemo(e.target.checked)}
@@ -565,7 +559,7 @@ export function SettingsPageSection({
                   {publicDemoEnabled === null
                     ? 'Loading...'
                     : publicDemoEnabled
-                      ? 'Enabled (visible on /login)'
+                      ? 'Enabled (visible on /, /login, /signup)'
                       : 'Disabled (hidden from visitors)'}
                 </strong>
               </p>
