@@ -20,13 +20,13 @@ services:
       - key: GY_PUBLIC_HOST
         fromService:
           type: web
-          name: garunyaan-web
-          property: host
+          name: garunyaan
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
       - key: DATABASE_URL
         sync: false
 
   - type: web
-    name: garunyaan-web
+    name: garunyaan
     runtime: node
     plan: free
     region: singapore
@@ -44,9 +44,9 @@ services:
         fromService:
           type: web
           name: garunyaan-api
-          property: host
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
       - key: NEXT_PUBLIC_WS_HOST
         fromService:
           type: web
           name: garunyaan-api
-          property: host
+          envVarKey: RENDER_EXTERNAL_HOSTNAME

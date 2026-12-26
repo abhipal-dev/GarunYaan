@@ -1,6 +1,6 @@
 # Deploying GarunYaan on Render (₹0 Free Tier)
 
-This guide deploys **both** the Next.js Web Portal (`garunyaan-web`) and Fastify Backend (`garunyaan-api`) onto Render's Free tier using `render.yaml`, paired with permanent free PostgreSQL (Neon or Supabase) so you never lose data on Render restarts and never need a credit card.
+This guide deploys **both** the Next.js Web Portal (`garunyaan`) and Fastify Backend (`garunyaan-api`) onto Render's Free tier using `render.yaml`, paired with permanent free PostgreSQL (Neon or Supabase) so you never lose data on Render restarts and never need a credit card.
 
 ---
 
@@ -33,7 +33,7 @@ git push origin main
 3. Connect repository **`abhipal-dev/GarunYaan`** (branch `main`).
 4. Render reads `render.yaml` and creates two Free Singapore services:
    - **`garunyaan-api`** (Fastify REST + `/ws/live` WebSocket)
-   - **`garunyaan-web`** (Next.js frontend with `/v1/*` proxy rewrite so login cookies are first-party)
+   - **`garunyaan`** (Next.js frontend with `/v1/*` runtime proxy route so login cookies are first-party)
 5. When prompted for **`DATABASE_URL`**, paste your **Neon / Supabase PostgreSQL** connection string.
 6. Click **Apply** and wait ~3–5 minutes for the first build.
 
@@ -43,7 +43,7 @@ git push origin main
 - In production, default demo passwords (`root123`) are disabled.
 - Render auto-generated a secure password for `GY_ROOT_PASSWORD` on `garunyaan-api`.
 - Go to Render → **`garunyaan-api`** → **Environment** → reveal **`GY_ROOT_PASSWORD`**.
-- Open `https://garunyaan-web.onrender.com/login` (your Render URL) and sign in with username `root` and that password, then create Fleet/Admin tester accounts from User Management.
+- Open `https://garunyaan.onrender.com/login` (your Render URL shown on the `garunyaan` service) and sign in with username `root` and that password, then create Fleet/Admin tester accounts from User Management.
 
 ---
 
