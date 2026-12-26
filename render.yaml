@@ -5,7 +5,7 @@ services:
     plan: free
     region: singapore
     rootDir: .
-    buildCommand: cd backend && npm ci && npm run build
+    buildCommand: cd backend && npm ci --include=dev && npm run build
     startCommand: cd backend && npm run start
     healthCheckPath: /v1/health
     envVars:
@@ -31,7 +31,7 @@ services:
     plan: free
     region: singapore
     rootDir: .
-    buildCommand: cd web && npm ci && npm run build
+    buildCommand: cd web && npm ci --include=dev && npm run build
     startCommand: cd web && npm run start
     envVars:
       - key: NODE_ENV
