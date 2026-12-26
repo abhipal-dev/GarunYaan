@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   User as UserIcon,
   Palette,
   Map as MapIcon,
   Ruler,
   Sliders,
+  Globe,
   Check,
   Eye,
   EyeOff,
@@ -19,7 +20,7 @@ import { usePreferences } from '@/components/Preferences';
 import { CountryPhoneField } from '@/components/CountryPhoneField';
 import { API_BASE, apiFetch } from '@/lib/session';
 
-type SettingsTab = 'account' | 'appearance' | 'map' | 'units' | 'workspace';
+type SettingsTab = 'account' | 'appearance' | 'map' | 'units' | 'workspace' | 'demo';
 
 interface SettingsPageSectionProps {
   user: AuthUser;
@@ -48,6 +49,53 @@ export function SettingsPageSection({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [publicDemoEnabled, setPublicDemoEnabled] = useState<boolean | null>(null);
+  const [savingDemoSetting, setSavingDemoSetting] = useState(false);
+
+  const isAdminOrRoot = user.role === 'root' || user.role === 'admin';
+  const isSharedDemoAccount = user.id === 'usr_fleet_demo';
+
+  useEffect(() => {
+    if (!isAdminOrRoot) return;
+    let active = true;
+    apiFetch(`${API_BASE}/v1/admin/settings`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (active && typeof json?.publicFleetDemoEnabled === 'boolean') {
+          setPublicDemoEnabled(json.publicFleetDemoEnabled);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAdminOrRoot]);
+
+  const handleTogglePublicDemo = async (next: boolean) => {
+    setSavingDemoSetting(true);
+    try {
+      const res = await apiFetch(`${API_BASE}/v1/admin/settings`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ publicFleetDemoEnabled: next }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        onMessage?.(json.error || 'Could not update public demo setting.', true);
+        return;
+      }
+      setPublicDemoEnabled(Boolean(json.publicFleetDemoEnabled));
+      onMessage?.(
+        json.publicFleetDemoEnabled
+          ? 'Public Try Fleet Demo enabled on login page.'
+          : 'Public Try Fleet Demo disabled.'
+      );
+    } catch {
+      onMessage?.('Cannot reach backend server.', true);
+    } finally {
+      setSavingDemoSetting(false);
+    }
+  };
 
   const tabs: { id: SettingsTab; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
     { id: 'account', label: 'Account & Profile', icon: UserIcon },
@@ -55,6 +103,7 @@ export function SettingsPageSection({
     { id: 'map', label: 'Map Settings', icon: MapIcon },
     { id: 'units', label: 'Units & Measurement', icon: Ruler },
     { id: 'workspace', label: 'Workspace & Defaults', icon: Sliders },
+    ...(isAdminOrRoot ? [{ id: 'demo' as const, label: 'Public Demo', icon: Globe }] : []),
   ];
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -218,6 +267,12 @@ export function SettingsPageSection({
                   </div>
                 </div>
 
+                {isSharedDemoAccount && (
+                  <div className="rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-xs text-subtle">
+                    Profile &amp; password updates are locked on the shared public demo account.
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label className="block space-y-1 text-xs font-semibold text-ink">
                     <span>Full Name</span>
@@ -254,7 +309,7 @@ export function SettingsPageSection({
                 <div className="flex justify-end pt-1">
                   <button
                     type="submit"
-                    disabled={savingProfile}
+                    disabled={savingProfile || isSharedDemoAccount}
                     className="px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:brightness-95 disabled:opacity-60 cursor-pointer"
                   >
                     {savingProfile ? 'Saving...' : 'Save Profile'}
@@ -321,7 +376,7 @@ export function SettingsPageSection({
                 <div className="flex justify-end pt-1">
                   <button
                     type="submit"
-                    disabled={savingPassword}
+                    disabled={savingPassword || isSharedDemoAccount}
                     className="px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:brightness-95 disabled:opacity-60 cursor-pointer"
                   >
                     {savingPassword ? 'Updating...' : 'Update Password'}
@@ -470,6 +525,49 @@ export function SettingsPageSection({
                 {failed
                   ? 'Browser storage is unavailable. Changes apply for this session only.'
                   : `Preferences are saved locally on this browser for @${user.username}.`}
+              </p>
+            </div>
+          )}
+
+          {tab === 'demo' && isAdminOrRoot && (
+            <div className="bg-surface border border-line rounded-2xl p-6 space-y-4">
+              <div className="pb-3 border-b border-line">
+                <h3 className="text-base font-bold text-ink">Public Fleet Demo Access</h3>
+                <p className="text-xs text-subtle mt-1">
+                  Let visitors explore GarunYaan without signing up by logging into the shared{' '}
+                  <strong>Agra Logistics</strong> (<code>@agra_fleet</code>) fleet account.
+                </p>
+              </div>
+
+              <label className="flex items-center justify-between gap-4 py-2 cursor-pointer">
+                <div>
+                  <div className="text-sm font-semibold text-ink">
+                    Enable &ldquo;Try Live Fleet Demo&rdquo; on login page
+                  </div>
+                  <div className="text-xs text-subtle">
+                    When turned on, anyone can click Try Live Fleet Demo on /login. Password and
+                    profile edits on that shared demo account stay locked automatically.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  aria-label="Enable Try Live Fleet Demo on login page"
+                  disabled={publicDemoEnabled === null || savingDemoSetting}
+                  checked={Boolean(publicDemoEnabled)}
+                  onChange={(e) => handleTogglePublicDemo(e.target.checked)}
+                  className="size-5 accent-[var(--primary)] cursor-pointer shrink-0"
+                />
+              </label>
+
+              <p className="text-xs text-subtle" role="status">
+                Status:{' '}
+                <strong className="text-ink">
+                  {publicDemoEnabled === null
+                    ? 'Loading...'
+                    : publicDemoEnabled
+                      ? 'Enabled (visible on /login)'
+                      : 'Disabled (hidden from visitors)'}
+                </strong>
               </p>
             </div>
           )}

@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { useModalFocus } from './ui/Feedback';
 import type { AuthUser } from '@shared/types';
-import Link from 'next/link';
 
 import { workspaceModules, type ModuleId } from './root/AppLauncherModal';
 const icons = {
@@ -100,10 +99,18 @@ export function PortalRail({
         }}
       >
         <div className="rail-head">
-          <Link href="/" className="rail-brand" title="GarunYaan">
+          <button
+            type="button"
+            className="rail-brand text-left cursor-pointer"
+            title="GarunYaan"
+            onClick={() => {
+              setDrawer(false);
+              go(user.role === 'root' ? 'overview' : 'map');
+            }}
+          >
             <img width="34" height="34" alt="GarunYaan" src="/images/garunyaan-icon.svg" />
             <span>GarunYaan</span>
-          </Link>
+          </button>
           <button
             type="button"
             className="rail-collapse-btn"

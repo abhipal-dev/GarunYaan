@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import {
   changePasswordSchema,
   loginSchema,
@@ -6,7 +7,9 @@ import {
   signupSchema,
   updateProfileSchema,
 } from '../schemas/auth.schema.js';
+import { auditStore } from '../services/auditStore.js';
 import { authStore } from '../services/authStore.js';
+import { settingsStore } from '../services/settingsStore.js';
 
 function sessionCookieHeader(token: string, request: { protocol: string }): string {
   const https = process.env.NODE_ENV === 'production' || request.protocol === 'https';
@@ -79,6 +82,61 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
+  app.get('/v1/auth/demo-status', async () => {
+    return {
+      enabled: settingsStore.isPublicFleetDemoEnabled() && authStore.hasDemoFleet(),
+    };
+  });
+
+  app.post('/v1/auth/demo', async (request, reply) => {
+    if (!settingsStore.isPublicFleetDemoEnabled()) {
+      return reply.status(403).send({ error: 'Public fleet demo is currently disabled.' });
+    }
+    const result = authStore.loginDemoFleet();
+    if (!result.ok) {
+      return reply.status(404).send({ error: result.error });
+    }
+    const browser = Boolean(request.headers.origin);
+    if (browser) reply.header('Set-Cookie', sessionCookieHeader(result.token, request));
+    return reply.status(200).send({
+      token: browser ? undefined : result.token,
+      user: result.user,
+    });
+  });
+
+  app.get('/v1/admin/settings', async (request, reply) => {
+    const authHeader = request.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    const actor = authStore.getUserFromToken(token);
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+    if (actor.role !== 'root' && actor.role !== 'admin') {
+      return reply.status(403).send({ error: 'Only root or admin accounts can view workspace flags.' });
+    }
+    return reply.status(200).send(settingsStore.snapshot());
+  });
+
+  app.patch('/v1/admin/settings', async (request, reply) => {
+    const authHeader = request.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    const actor = authStore.getUserFromToken(token);
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+    if (actor.role !== 'root' && actor.role !== 'admin') {
+      return reply.status(403).send({ error: 'Only root or admin accounts can update workspace flags.' });
+    }
+    const parsed = z.object({ publicFleetDemoEnabled: z.boolean() }).safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(422).send({ error: 'Invalid settings payload.' });
+    }
+    const updated = settingsStore.setPublicFleetDemoEnabled(parsed.data.publicFleetDemoEnabled);
+    auditStore.record({
+      actor: actor.username,
+      action: 'update_settings',
+      target: 'public_fleet_demo',
+      details: updated.publicFleetDemoEnabled ? 'Enabled Try Fleet Demo' : 'Disabled Try Fleet Demo',
+    });
+    return reply.status(200).send(updated);
+  });
+
   app.post('/v1/auth/reset-password', async (request, reply) => {
     if (process.env.NODE_ENV === 'production') return reply.code(403).send({ error: 'Contact your administrator' });
     const parsed = resetPasswordSchema.safeParse(request.body);
@@ -121,6 +179,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     if (!actor) {
       return reply.status(401).send({ error: 'Unauthorized' });
     }
+    if (actor.id === 'usr_fleet_demo' && settingsStore.isPublicFleetDemoEnabled()) {
+      return reply.status(403).send({ error: 'Profile details are locked on the shared public demo account.' });
+    }
 
     const parsed = updateProfileSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -140,6 +201,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     const actor = authStore.getUserFromToken(token);
     if (!actor) {
       return reply.status(401).send({ error: 'Unauthorized' });
+    }
+    if (actor.id === 'usr_fleet_demo' && settingsStore.isPublicFleetDemoEnabled()) {
+      return reply.status(403).send({ error: 'Password changes are disabled on the shared public demo account.' });
     }
 
     const parsed = changePasswordSchema.safeParse(request.body);

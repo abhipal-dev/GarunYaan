@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft, Check, Navigation, Smartphone } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { BackendWarmup } from './BackendWarmup';
+import { AuthRedirectGuard } from './AuthRedirectGuard';
 
 export function AccountLayout({
   signup = false,
@@ -16,6 +17,7 @@ export function AccountLayout({
   return (
     <main className="gy-ui-shell account-site min-h-dvh bg-canvas text-ink lg:grid lg:grid-cols-[46%_54%]">
       <BackendWarmup />
+      <AuthRedirectGuard />
       <section className="relative isolate overflow-hidden bg-[#071c37] text-white flex flex-col justify-between p-6 sm:p-9 lg:p-[4vw]">
         <img
           src={'/images/journey-' + photo + '-1920.webp'}

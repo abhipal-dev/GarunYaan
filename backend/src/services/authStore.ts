@@ -456,6 +456,28 @@ class AuthStore {
     return { ok: true, token: signToken(publicUser), user: publicUser };
   }
 
+  private getDemoFleetUser(): StoredUser | undefined {
+    return this.usersById.get('usr_fleet_demo') || this.usersByUsername.get('agra_fleet');
+  }
+
+  hasDemoFleet(): boolean {
+    const user = this.getDemoFleetUser();
+    return Boolean(user && user.status === 'active');
+  }
+
+  loginDemoFleet(): {
+    ok: true;
+    token: string;
+    user: AuthUser;
+  } | { ok: false; error: string } {
+    const user = this.getDemoFleetUser();
+    if (!user || user.status === 'suspended') {
+      return { ok: false, error: 'The demo fleet account is currently unavailable.' };
+    }
+    const publicUser = this.toPublicUser(user);
+    return { ok: true, token: signToken(publicUser), user: publicUser };
+  }
+
   resetPassword(input: {
     identifier: string;
     verification: string;

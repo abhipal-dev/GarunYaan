@@ -1,10 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Menu, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { ThemeToggle } from './Preferences';
+import { TryDemoControl } from './TryDemoControl';
+import { loginPath } from '@/lib/preferences';
+import { currentUser } from '@/lib/session';
 
 const showcase = process.env.NEXT_PUBLIC_SHOWCASE === 'true';
 const pages = ['Features', 'How it works', 'Solutions', 'Pricing', 'About', 'FAQ', 'Contact'];
@@ -13,8 +17,21 @@ function url(label: string) {
 }
 
 export function PublicSite({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [path, setPath] = useState('');
+  useEffect(() => {
+    if (showcase) return;
+    let active = true;
+    currentUser().then((user) => {
+      if (active && user) {
+        router.replace(loginPath(user));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [router]);
   useEffect(() => {
     const sections = pages
       .map((page) => document.getElementById(url(page).slice(2)))
@@ -52,6 +69,7 @@ export function PublicSite({ children }: { children: ReactNode }) {
           </nav>
           <div className="flex gap-2 items-center">
             <ThemeToggle />
+            {!showcase && <TryDemoControl variant="header" />}
             <Link className="login-link" href={showcase ? '/#product-tour' : '/login'}>
               {showcase ? 'Tour' : 'Log in'}
             </Link>

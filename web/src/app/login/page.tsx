@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AccountLayout } from '@/components/AccountLayout';
+import { TryDemoControl } from '@/components/TryDemoControl';
 import { Eye, EyeOff } from 'lucide-react';
 import { API_BASE, apiFetch } from '@/lib/session';
 import type { AuthResponse } from '@shared/types';
@@ -37,7 +38,7 @@ export default function LoginPage() {
       }
 
       const auth = data as AuthResponse;
-      router.push(loginPath(auth.user));
+      router.replace(loginPath(auth.user));
     } catch {
       setError('Unable to connect. Check your connection and try again.');
     } finally {
@@ -121,6 +122,8 @@ export default function LoginPage() {
           {loading ? 'Signing in...' : 'Log in'}
         </button>
       </form>
+
+      <TryDemoControl variant="card" onError={setError} />
 
       {process.env.NODE_ENV === 'development' && (
         <div className="rounded-xl bg-canvas p-4">

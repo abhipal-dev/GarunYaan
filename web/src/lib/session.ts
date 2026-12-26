@@ -19,7 +19,9 @@ export function wsBaseUrl(): string {
 
 export async function apiFetch(url: string, init?: RequestInit) {
   const res = await fetch(url, { ...init, credentials: 'include', cache: 'no-store' });
-  if (res.status === 401 && !url.endsWith('/auth/login')) window.location.replace('/login');
+  if (res.status === 401 && !url.includes('/v1/auth/')) {
+    window.location.replace('/login');
+  }
   return res;
 }
 
@@ -31,7 +33,10 @@ export async function currentUser(): Promise<AuthUser | null> {
     /* Cookie authentication works without local storage. */
   }
   try {
-    const response = await apiFetch(API_BASE + '/v1/auth/me');
+    const response = await fetch(API_BASE + '/v1/auth/me', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
     const user = response.ok ? (await response.json()).user : null;
     if (user && preferenceId() !== user.id) activateAccount(user.id, user.speedUnit);
     return user;

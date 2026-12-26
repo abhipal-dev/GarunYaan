@@ -8,6 +8,7 @@ import { auditStore } from './auditStore.js';
 import { deviceSnapshot, restoreDevices, pruneDevices } from './devices.js';
 import { iconStore } from './iconStore.js';
 import { mapOverlayStore } from './mapOverlayStore.js';
+import { settingsStore } from './settingsStore.js';
 import { telemetryStore } from './telemetryStore.js';
 import { liveHub } from '../ws/liveHub.js';
 import type { VehicleLiveState } from '../../../shared/types.js';
@@ -19,6 +20,7 @@ const snapshot = () => ({
   icons: iconStore.snapshot(),
   auditLogs: auditStore.snapshot(),
   overlays: mapOverlayStore.snapshot(),
+  settings: settingsStore.snapshot(),
 });
 type State = ReturnType<typeof snapshot>;
 function restore(state: State) {
@@ -28,6 +30,7 @@ function restore(state: State) {
   iconStore.restore(state.icons);
   auditStore.restore(state.auditLogs);
   mapOverlayStore.restore(state.overlays);
+  settingsStore.restore(state.settings);
 }
 
 // Single-process demo. Uses remote PostgreSQL when DATABASE_URL is set (Render/Neon/Supabase),

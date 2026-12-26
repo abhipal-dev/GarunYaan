@@ -7,6 +7,7 @@ import { ArrowRight, Navigation, Route, Smartphone, Users, WifiOff, ShieldCheck 
 import { FleetDemo } from './FleetDemo';
 import { PhotoHero, StorySlider } from './HomeSlides';
 import { PublicSite } from './PublicSite';
+import { TryDemoControl } from './TryDemoControl';
 
 const showcase = process.env.NEXT_PUBLIC_SHOWCASE === 'true';
 const features = [
@@ -135,6 +136,7 @@ function Actions() {
       <Link className="primary" href={showcase ? '#demo' : '/signup'}>
         {showcase ? 'Try the demo' : 'Start tracking'} <ArrowRight size={17} />
       </Link>
+      {!showcase && <TryDemoControl variant="hero" />}
       <Link className="quiet" href="#how-it-works">
         How it works
       </Link>

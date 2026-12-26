@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AccountLayout } from '@/components/AccountLayout';
+import { TryDemoControl } from '@/components/TryDemoControl';
 import { Eye, EyeOff } from 'lucide-react';
 import { CountryPhoneField } from '@/components/CountryPhoneField';
 import { API_BASE, apiFetch } from '@/lib/session';
@@ -50,7 +51,7 @@ export default function SignupPage() {
       }
 
       const auth = data as AuthResponse;
-      router.push(loginPath(auth.user));
+      router.replace(loginPath(auth.user));
     } catch {
       setError('Cannot reach server. Make sure the backend is running on port 4000.');
     } finally {
@@ -161,6 +162,12 @@ export default function SignupPage() {
           {loading ? 'Creating account...' : 'Create account'}
         </button>
       </form>
+
+      <TryDemoControl
+        variant="card"
+        subtitle="Want to explore first? Open Agra Logistics live fleet with no registration."
+        onError={setError}
+      />
 
       <div className="pt-2 border-t border-line text-center text-xs text-subtle">
         Already have an account?{' '}
