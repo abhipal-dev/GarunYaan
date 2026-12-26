@@ -1,9 +1,14 @@
+import { FAQ } from './FAQ';
+import { DesktopTour } from './DesktopTour';
+import { ProductPreview } from './ProductPreview';
+import { BackendWarmup } from './BackendWarmup';
 import Link from 'next/link';
 import { ArrowRight, Navigation, Route, Smartphone, Users, WifiOff, ShieldCheck } from 'lucide-react';
 import { FleetDemo } from './FleetDemo';
 import { PhotoHero, StorySlider } from './HomeSlides';
 import { PublicSite } from './PublicSite';
 
+const showcase = process.env.NEXT_PUBLIC_SHOWCASE === 'true';
 const features = [
   [
     'Live positions',
@@ -93,40 +98,6 @@ const steps = [
     'Check the last fix time, inspect the route and compare speed, battery and GPS accuracy. End duty in Beacon when the trip is over.',
   ],
 ];
-const questions = [
-  [
-    'Can the driver stop tracking?',
-    'Yes. Drivers use Start duty and End duty in Beacon to control recording. Ending a session stops new fixes. Earlier positions can remain in route history.',
-  ],
-  [
-    'What can I review after a trip?',
-    'Select a vehicle to see its stored GPS points and time range. Accounts with report access can also see an approximate distance calculated between fixes.',
-  ],
-  [
-    'Which phone should I use?',
-    'Use an Android phone with GPS, a data connection and enough battery for the shift. Pair it with the vehicle before departure and keep it powered on during duty.',
-  ],
-  [
-    'Do I need a GPS device?',
-    'Beacon uses the GPS on an Android phone. The phone needs power, location permissions and an internet connection for live updates.',
-  ],
-  [
-    'What happens when coverage drops?',
-    'The phone saves positions locally and syncs them later. Check the last fix time before relying on a position.',
-  ],
-  [
-    'Who can see my fleet?',
-    'Your fleet account, its assigned administrator and the platform owner have access within their roles.',
-  ],
-  [
-    'Can I replace a driver’s phone?',
-    'Yes. Open Tracker Management, revoke the old phone and pair the replacement using a fresh code.',
-  ],
-  [
-    'How do I add more vehicles?',
-    'Check available licenses in your workspace. Contact your administrator when the allocation is full.',
-  ],
-];
 export const routes = [
   'features',
   'how-it-works',
@@ -158,23 +129,11 @@ function Cards({ items }: { items: string[][] }) {
     </div>
   );
 }
-function FAQ() {
-  return (
-    <div className="faq-list">
-      {questions.map(([q, a]) => (
-        <details key={q}>
-          <summary>{q}</summary>
-          <p>{a}</p>
-        </details>
-      ))}
-    </div>
-  );
-}
 function Actions() {
   return (
     <div className="hero-actions">
-      <Link className="primary" href="/signup">
-        Start tracking <ArrowRight size={17} />
+      <Link className="primary" href={showcase ? '#demo' : '/signup'}>
+        {showcase ? 'Try the demo' : 'Start tracking'} <ArrowRight size={17} />
       </Link>
       <Link className="quiet" href="#how-it-works">
         How it works
@@ -197,12 +156,13 @@ function Contact() {
 export function Marketing() {
   return (
     <PublicSite>
+      <BackendWarmup />
       <main id="top">
         <PhotoHero>
           <div className="eyebrow">GarunYaan · Fleet tracking</div>
           <h1>
             Your fleet, <br />
-            in plain sight.
+            <span className="hero-highlight">in plain sight.</span>
           </h1>
           <p>
             Turn your drivers’ Android phones into GPS trackers. Follow vehicles on one map, review
@@ -223,6 +183,8 @@ export function Marketing() {
             })}
           </div>
         </nav>
+        <DesktopTour />
+        <ProductPreview />
         <section className="wrap story" id="features">
           <div className="eyebrow">Features</div>
           <h2>What you can see from the dispatch desk</h2>
@@ -342,11 +304,7 @@ export function Marketing() {
             </Link>
           </div>
         </section>
-        <section className="wrap story" id="faq">
-          <div className="eyebrow">FAQ</div>
-          <h2>Common questions</h2>
-          <FAQ />
-        </section>
+        <FAQ />
         <section className="wrap callout" id="contact">
           <div>
             <div className="eyebrow">Contact</div>
@@ -356,8 +314,8 @@ export function Marketing() {
             </p>
             <Contact />
           </div>
-          <Link href="/signup" className="quiet">
-            Create an account <ArrowRight size={16} />
+          <Link href={showcase ? '#product-tour' : '/signup'} className="quiet">
+            {showcase ? 'Explore dashboard' : 'Create an account'} <ArrowRight size={16} />
           </Link>
         </section>
       </main>

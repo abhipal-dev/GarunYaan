@@ -1,5 +1,6 @@
 'use client';
 
+import { preferenceId } from '@/lib/preferences';
 import React, { useState } from 'react';
 import {
   useReactTable,
@@ -21,8 +22,18 @@ import {
   Columns3,
   RefreshCw,
 } from 'lucide-react';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 
-interface DataTableProps<TData> {
+export type TableFeatureKey =
+  | 'search'
+  | 'columns'
+  | 'export'
+  | 'refresh'
+  | 'pagination'
+  | 'sort'
+  | 'selection';
+
+export interface DataTableProps<TData> {
   query?: string;
   paginationFilter?: string;
   onQuery?: (value: string) => void;
@@ -34,6 +45,8 @@ interface DataTableProps<TData> {
   columns: ColumnDef<TData, unknown>[];
   getRowId?: (row: TData) => string;
   searchPlaceholder?: string;
+  searchDebounceMs?: number;
+  features?: TableFeatureKey[];
   initialPageSize?: number;
   selectable?: boolean;
   rowSelection?: RowSelectionState;
@@ -41,6 +54,8 @@ interface DataTableProps<TData> {
   activeRowId?: string | null;
   onRowClick?: (row: TData) => void;
   topActions?: React.ReactNode;
+  toolbarExtra?: React.ReactNode;
+  footerExtra?: React.ReactNode;
   emptyText?: string;
   compact?: boolean;
   className?: string;
@@ -61,6 +76,8 @@ export function DataTable<TData>({
   columns,
   getRowId,
   searchPlaceholder = 'Search...',
+  searchDebounceMs = 250,
+  features,
   initialPageSize = 10,
   selectable = false,
   rowSelection = {},
@@ -68,6 +85,8 @@ export function DataTable<TData>({
   activeRowId,
   onRowClick,
   topActions,
+  toolbarExtra,
+  footerExtra,
   emptyText = 'No records found.',
   compact = false,
   className = 'min-w-0',
@@ -75,13 +94,40 @@ export function DataTable<TData>({
   exportRow,
   filters,
 }: DataTableProps<TData>) {
+  const hasFeature = (key: TableFeatureKey, fallback: boolean) =>
+    features ? features.includes(key) : fallback;
+
+  const searchEnabled = hasFeature('search', true);
+  const columnsEnabled = hasFeature('columns', !liveRows);
+  const exportEnabled = hasFeature('export', !!exportRow) && !!exportRow;
+  const refreshEnabled = hasFeature('refresh', !!refresh) && !!refresh;
+  const paginationEnabled = hasFeature('pagination', true);
+  const sortEnabled = hasFeature('sort', true);
+  const selectionEnabled = hasFeature('selection', selectable);
+
   const [busy, setBusy] = useState(false);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [localFilter, setGlobalFilter] = useState('');
+  const [searchInput, setSearchInput] = useState(query ?? '');
+  const debouncedInput = useDebouncedValue(searchInput, searchDebounceMs);
+
+  React.useEffect(() => {
+    if (query !== undefined && query !== searchInput) {
+      setSearchInput(query);
+    }
+  }, [query]);
+
+  React.useEffect(() => {
+    if (onQuery) {
+      if (debouncedInput !== query) onQuery(debouncedInput);
+    } else {
+      setGlobalFilter(debouncedInput);
+    }
+  }, [debouncedInput]);
 
   const globalFilter = query ?? localFilter;
-  const allColumns: ColumnDef<TData, unknown>[] = selectable
+  const allColumns: ColumnDef<TData, unknown>[] = selectionEnabled
     ? [
         {
           id: '__select',
@@ -109,6 +155,7 @@ export function DataTable<TData>({
     : columns;
 
   const table = useReactTable({
+    columnResizeMode: 'onChange',
     data,
     columns: allColumns,
     manualFiltering: !!onQuery,
@@ -120,9 +167,10 @@ export function DataTable<TData>({
       rowSelection,
     },
     initialState: {
-      pagination: { pageSize: initialPageSize },
+      pagination: { pageSize: paginationEnabled ? initialPageSize : Math.max(data.length, 100) },
     },
-    enableRowSelection: selectable,
+    enableSorting: sortEnabled,
+    enableRowSelection: selectionEnabled,
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     onRowSelectionChange: (updater) => {
@@ -183,6 +231,37 @@ export function DataTable<TData>({
     if (liveRows) table.setPageIndex(0);
   }, [globalFilter, paginationFilter, liveRows, table, sorting]);
 
+  type SavedView = {
+    name: string; search: string; sorting: SortingState; visibility: Record<string,boolean>;
+    size: number; widths: Record<string,number>; order: string[];
+  };
+  const [views, setViews] = useState<SavedView[]>([]);
+  const [viewName, setViewName] = useState('');
+  const [storageError, setStorageError] = useState(false);
+  const viewKey = 'gy.views.' + preferenceId() + '.' + preferenceKey + '.' + columns.map(c => c.id).join('-');
+  React.useEffect(() => {
+    setViewName('');
+    try {
+      const data = JSON.parse(localStorage.getItem(viewKey) || '[]');
+      setViews(Array.isArray(data) ? data : []);
+    } catch {setViews([])}
+  }, [viewKey]);
+  function saveViews(next: SavedView[]) {
+    setViews(next);
+    try {localStorage.setItem(viewKey, JSON.stringify(next)); setStorageError(false)}
+    catch {setStorageError(true)}
+  }
+  function restoreView(view: SavedView) {
+    setSearchInput(view.search);
+    setSorting(view.sorting);
+    table.setColumnVisibility(view.visibility);
+    setColumnsOpen(false);
+    table.setColumnSizing(view.widths);
+    table.setColumnOrder(view.order);
+    table.setPageSize(view.size);
+    table.setPageIndex(0);
+    setViewName(view.name);
+  }
   const ordered = table.getSortedRowModel().rows;
   const selectedIndex = liveRows && activeRowId ? ordered.findIndex((r) => r.id === activeRowId) : -1;
   const body = React.useRef<HTMLDivElement>(null);
@@ -215,7 +294,7 @@ export function DataTable<TData>({
             {title}
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold [&_button:disabled]:opacity-40 [&_button:disabled]:cursor-not-allowed">
-            {refresh && (
+            {refreshEnabled && (
               <button
                 className="table-tool"
                 aria-label="Refresh"
@@ -223,7 +302,7 @@ export function DataTable<TData>({
                 onClick={async () => {
                   setBusy(true);
                   try {
-                    await refresh();
+                    await refresh?.();
                   } finally {
                     setBusy(false);
                   }
@@ -232,17 +311,17 @@ export function DataTable<TData>({
                 <RefreshCw className={busy ? 'animate-spin' : ''} size={15} />
               </button>
             )}
-            {!liveRows && (
+            {columnsEnabled && (
               <button
                 className="table-tool"
                 aria-expanded={columnsOpen}
                 onClick={() => setColumnsOpen(!columnsOpen)}
               >
                 <Columns3 size={15} />
-                Columns
+                Columns & views
               </button>
             )}
-            {exportRow && (
+            {exportEnabled && (
               <button className="table-tool" disabled={!totalFiltered} onClick={download}>
                 <Download size={15} />
                 Export CSV
@@ -255,6 +334,22 @@ export function DataTable<TData>({
 
       {columnsOpen && (
         <div className="flex flex-wrap gap-4 p-4 text-xs bg-canvas border-b border-line">
+          {preferenceKey && <div className="gy-view-tools">
+            <input aria-label="View name" placeholder="Name this view" maxLength={40} value={viewName} onChange={e => setViewName(e.target.value)} />
+            <button type="button" disabled={!viewName.trim()} onClick={() => {
+              const name = viewName.trim();
+              saveViews([...views.filter(v => v.name !== name), {
+                name, search: searchInput, sorting, visibility, size: pageSize,
+                widths: table.getState().columnSizing, order: table.getState().columnOrder
+              }]);
+            }}>{views.some(v => v.name === viewName.trim()) ? 'Update view' : 'Save view'}</button>
+            <button type="button" onClick={() => {table.resetColumnSizing(); table.resetColumnOrder()}}>Reset layout</button>
+            {views.map(v => <span key={v.name}>
+              <button type="button" onClick={() => restoreView(v)}>{v.name}</button>
+              <button type="button" aria-label={'Remove '+v.name} onClick={() => saveViews(views.filter(x => x.name !== v.name))}>×</button>
+            </span>)}
+            <small>{storageError ? 'Storage unavailable. Changes last until reload.' : 'Search, columns and sorting are saved in this browser.'}</small>
+          </div>}
           {table
             .getAllLeafColumns()
             .filter((col) => col.id !== '__select')
@@ -279,27 +374,34 @@ export function DataTable<TData>({
           <button onClick={() => onRowSelectionChange?.({})}>Clear selection</button>
         </div>
       )}
-      <div className="px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
-        {filters}
-        <div className="flex items-center max-w-full rounded-xl border border-line overflow-hidden bg-canvas focus-within:border-primary">
-          <input
-            type="search"
-            aria-label={searchPlaceholder}
-            value={globalFilter}
-            onChange={(e) => {
-              (onQuery ?? setGlobalFilter)(e.target.value);
-              onRowSelectionChange?.({});
-            }}
-            placeholder={searchPlaceholder}
-            className={`px-3 py-1.5 text-xs text-ink outline-none ${
-              compact ? 'w-32 sm:w-40' : 'w-44 sm:w-64'
-            }`}
-          />
-          <span className="order-first pl-3 py-2 text-subtle flex items-center justify-center">
-            <Search className="w-3.5 h-3.5" />
-          </span>
+      {(filters || searchEnabled || toolbarExtra) && (
+        <div className="px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {filters}
+            {toolbarExtra}
+          </div>
+          {searchEnabled && (
+            <div className="flex items-center max-w-full rounded-xl border border-line overflow-hidden bg-canvas focus-within:border-primary">
+              <input
+                type="search"
+                aria-label={searchPlaceholder}
+                value={searchInput}
+                onChange={(e) => {
+                  setSearchInput(e.target.value);
+                  onRowSelectionChange?.({});
+                }}
+                placeholder={searchPlaceholder}
+                className={`px-3 py-1.5 text-xs text-ink outline-none ${
+                  compact ? 'w-32 sm:w-40' : 'w-44 sm:w-64'
+                }`}
+              />
+              <span className="order-first pl-3 py-2 text-subtle flex items-center justify-center">
+                <Search className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       {/* Scrollable Table Body stretches to fill all remaining window height */}
       <div ref={body} className="table-scroll">
@@ -319,6 +421,18 @@ export function DataTable<TData>({
                           : undefined
                       }
                       key={header.id}
+                      draggable={columnsEnabled && !table.getState().columnSizingInfo.isResizingColumn && header.column.id !== '__select'}
+                      onDragStart={e => e.dataTransfer.setData('application/x-gy-column',header.column.id)}
+                      onDragOver={e => {if(columnsEnabled) e.preventDefault()}}
+                      onDrop={e => {
+                        const ids = table.getAllLeafColumns().map(c => c.id);
+                        const from = ids.indexOf(e.dataTransfer.getData('application/x-gy-column'));
+                        const to = ids.indexOf(header.column.id);
+                        if (from < 0 || to < 0 || ids[to] === '__select' || ids[from] === '__select') return;
+                        ids.splice(to,0,ids.splice(from,1)[0]);
+                        table.setColumnOrder(ids);
+                      }}
+                      style={table.getState().columnSizing[header.column.id] ? {minWidth:header.getSize(),width:header.getSize()} : undefined}
                       className="px-4 py-3 whitespace-nowrap"
                     >
                       {header.isPlaceholder ? null : canSort ? (
@@ -341,6 +455,17 @@ export function DataTable<TData>({
                       ) : (
                         flexRender(header.column.columnDef.header, header.getContext())
                       )}
+                      {columnsEnabled && header.column.id !== '__select' && <span
+                        role="separator" aria-label={'Resize '+header.column.id} aria-orientation="vertical"
+                        tabIndex={0} className="gy-resize"
+                        onMouseDown={header.getResizeHandler()} onTouchStart={header.getResizeHandler()}
+                        onDoubleClick={() => header.column.resetSize()}
+                        onKeyDown={e => {
+                          if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+                          e.preventDefault();
+                          const width = Math.max(60,header.getSize() + (e.key === 'ArrowLeft' ? -20 : 20));
+                          table.setColumnSizing(old => ({...old,[header.column.id]:width}));
+                        }}/> }
                     </th>
                   );
                 })}
@@ -399,16 +524,18 @@ export function DataTable<TData>({
       </div>
 
       {/* Pagination Footer pinned cleanly at bottom */}
-      <div className="mt-auto px-4 py-2.5 border-t border-line bg-surface flex flex-wrap items-center justify-between gap-2 text-xs text-subtle shrink-0">
-        <div className="space-x-3">
-          <span>
-            Showing {totalFiltered === 0 ? 0 : pageIndex * pageSize + 1} –{' '}
-            {Math.min((pageIndex + 1) * pageSize, totalFiltered)} of {totalFiltered}
-          </span>
-          {selectable && selectedCount > 0 && (
-            <span className="font-semibold text-primary">{selectedCount} row(s) selected</span>
-          )}
-        </div>
+      {paginationEnabled && (
+        <div className="mt-auto px-4 py-2.5 border-t border-line bg-surface flex flex-wrap items-center justify-between gap-2 text-xs text-subtle shrink-0">
+          <div className="space-x-3">
+            <span>
+              Showing {totalFiltered === 0 ? 0 : pageIndex * pageSize + 1} –{' '}
+              {Math.min((pageIndex + 1) * pageSize, totalFiltered)} of {totalFiltered}
+            </span>
+            {selectionEnabled && selectedCount > 0 && (
+              <span className="font-semibold text-primary">{selectedCount} row(s) selected</span>
+            )}
+            {footerExtra}
+          </div>
 
         <div className="pager flex items-center gap-1">
           <button
@@ -473,6 +600,7 @@ export function DataTable<TData>({
           </select>
         </div>
       </div>
+      )}
     </div>
   );
 }

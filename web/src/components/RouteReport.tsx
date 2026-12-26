@@ -1,38 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import type { LicensedVehicle, TelemetryPoint } from '@shared/types';
-import { API_BASE, apiFetch } from '@/lib/session';
+import { useState } from 'react';
+import type { LicensedVehicle } from '@shared/types';
+import { useTrackerRoute } from '@/lib/useTrackerRoute';
 import { usePreferences } from './Preferences';
 
 import { Trend } from './TrackerAnalytics';
+import { CommonTrackersTable } from './CommonTrackersTable';
 import { routeKilometers } from '@/lib/routeDistance';
 
 export function RouteReport({ vehicles, report }: { vehicles: LicensedVehicle[]; report: boolean }) {
   const [id, setId] = useState(vehicles[0]?.vehicleId || '');
-  const [points, setPoints] = useState<TelemetryPoint[]>([]);
-  const [notice, setNotice] = useState('');
   const { prefs } = usePreferences();
-  useEffect(() => {
-    if (!id) return;
-    const controller = new AbortController();
-    setPoints([]);
-    setNotice('Loading recorded positions…');
-    apiFetch(API_BASE + '/v1/vehicles/' + encodeURIComponent(id) + '/route', {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw Error();
-        const { points } = (await response.json()) as { points: TelemetryPoint[] };
-        if (controller.signal.aborted) return;
-        setPoints(points);
-        setNotice(points.length ? '' : 'No recorded positions for this tracker.');
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setNotice('Unable to load route history.');
-      });
-    return () => controller.abort();
-  }, [id]);
+  const route = useTrackerRoute(id);
+  const points = route?.points ?? [];
+  const notice = !route ? 'Loading recorded positions?' : route.error
+    ? 'Unable to refresh route history.' : points.length ? '' : 'No recorded positions for this tracker.';
   if (!vehicles.length) return <p>No trackers registered in this workspace.</p>;
   const km = routeKilometers(points);
   const miles = prefs.unit === 'mph';
@@ -41,20 +24,22 @@ export function RouteReport({ vehicles, report }: { vehicles: LicensedVehicle[];
       hour12: prefs.clock === 'auto' ? undefined : prefs.clock === '12',
     });
   return (
-    <section data-report={report} className="space-y-4 text-sm font-normal">
-      <select
-        aria-label="Tracker"
-        className="table-tool w-full"
-        value={id}
-        onChange={(e) => setId(e.target.value)}
-      >
-        {vehicles.map((v) => (
-          <option key={v.vehicleId} value={v.vehicleId}>
-            {v.registrationNumber} · {v.vehicleLabel}
-          </option>
-        ))}
-      </select>
-      {notice && <p role="status">{notice}</p>}
+    <section data-report={report} className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-5 items-start text-sm font-normal">
+      <div className="min-w-0">
+        <CommonTrackersTable
+          title="Select tracker"
+          preferenceKey="gy.reports.trackers"
+          vehicles={vehicles}
+          columns={['vehicle', 'status']}
+          features={['search', 'pagination', 'sort']}
+          initialPageSize={10}
+          activeRowId={id}
+          onRowClick={(v) => setId(v.vehicleId)}
+          searchPlaceholder="Search tracker..."
+        />
+      </div>
+      <div className="space-y-4 min-w-0">
+        {notice && <p role="status">{notice}</p>}
       {!!points.length &&
         (report ? (
           <>
@@ -144,6 +129,7 @@ export function RouteReport({ vehicles, report }: { vehicles: LicensedVehicle[];
       <a className="primary" href={'/fleet?vehicle=' + encodeURIComponent(id) + '#live'}>
         View tracker on Home
       </a>
+      </div>
     </section>
   );
 }

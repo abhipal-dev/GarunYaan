@@ -6,6 +6,7 @@ import { ArrowUpRight, Menu, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { ThemeToggle } from './Preferences';
 
+const showcase = process.env.NEXT_PUBLIC_SHOWCASE === 'true';
 const pages = ['Features', 'How it works', 'Solutions', 'Pricing', 'About', 'FAQ', 'Contact'];
 function url(label: string) {
   return (pages.includes(label) ? '/#' : '/') + label.toLowerCase().replaceAll(' ', '-');
@@ -51,11 +52,11 @@ export function PublicSite({ children }: { children: ReactNode }) {
           </nav>
           <div className="flex gap-2 items-center">
             <ThemeToggle />
-            <Link className="login-link" href="/login">
-              Log in
+            <Link className="login-link" href={showcase ? '/#product-tour' : '/login'}>
+              {showcase ? 'Tour' : 'Log in'}
             </Link>
-            <Link className="primary" href="/signup">
-              Get started <ArrowUpRight size={15} />
+            <Link className="primary" href={showcase ? '/#demo' : '/signup'}>
+              {showcase ? 'Try demo' : 'Get started'} <ArrowUpRight size={15} />
             </Link>
             <button
               className="menu-toggle"
@@ -78,7 +79,7 @@ export function PublicSite({ children }: { children: ReactNode }) {
             <p className="mt-4 text-sm text-slate-300">Phone-based tracking for dispatch teams.</p>
           </div>
           <nav>
-            {[...pages, 'Privacy', 'Login', 'Signup'].map((page) => (
+            {[...pages, 'Privacy', ...(showcase ? [] : ['Login', 'Signup'])].map((page) => (
               <Link key={page} href={url(page)}>
                 {page}
               </Link>

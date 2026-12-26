@@ -4,23 +4,23 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { usePreferences } from './Preferences';
 
-const AUTO_MS = 7000;
-const MANUAL_MS = 30000;
+const AUTO_MS = 4000;
+const MANUAL_MS = 6000;
 const covers = [
   [
-    'cards/driver-phone',
-    'Driver using a phone mounted in a truck cab',
+    'journey-driver',
+    'Driver looking ahead with a phone mounted beside the wheel at sunrise',
     'On the road',
     'Android phone tracking',
   ],
   [
-    'hero-fleet-showcase',
-    'A dispatcher’s laptop and phone beside a window overlooking a highway',
+    'journey-dispatch',
+    'A dispatcher reviewing fleet routes overlooking a truck depot',
     'At the desk',
     'Live fleet monitoring',
   ],
   [
-    'cards/offline-highway',
+    'journey-ghats',
     'A truck following a winding mountain road',
     'Between towns',
     'Offline GPS recording',
@@ -163,12 +163,15 @@ function Photos({
       {photos.map(([file, description], i) => (
         <img
           key={file}
-          src={'/images/' + file + '.jpg'}
+          src={'/images/' + file + (hero ? '-1920.webp' : '.jpg')}
+          srcSet={hero ? '/images/' + file + '-960.webp 960w, /images/' + file + '-1920.webp 1920w' : undefined}
+          sizes={hero ? '100vw' : undefined}
+          decoding="async"
           alt={description}
           aria-hidden={i !== slider.index}
           className={i === slider.index ? 'show' : ''}
-          loading={hero && i === 0 ? 'eager' : 'lazy'}
-          fetchPriority={hero && i === 0 ? 'high' : 'auto'}
+          loading={hero ? 'eager' : 'lazy'}
+          fetchPriority={hero && i === 0 ? 'high' : 'low'}
         />
       ))}
     </div>
@@ -179,7 +182,10 @@ export function PhotoHero({ children }: { children: ReactNode }) {
   const slider = useRotation(covers.length);
   const [, , place, subject] = covers[slider.index];
   return (
-    <div className="photo-hero" ref={slider.ref} aria-label="GarunYaan fleet tracking" role="region">
+    <div className="photo-hero" tabIndex={0} onKeyDown={e => {
+      if (e.key === 'ArrowRight') slider.pick(slider.index + 1);
+      if (e.key === 'ArrowLeft') slider.pick(slider.index - 1);
+    }} ref={slider.ref} aria-label="GarunYaan fleet tracking" role="region">
       <Photos photos={covers} slider={slider} hero />
       <div className="wrap hero-content">
         <div className="hero-intro">{children}</div>

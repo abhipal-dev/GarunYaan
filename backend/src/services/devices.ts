@@ -1,6 +1,7 @@
-﻿import { randomBytes, randomInt, randomUUID, createHmac } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID, createHmac } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { authStore, digest } from './authStore.js';
+import { auditStore } from './auditStore.js';
 
 type Pairing = { vehicleId: string; fleetId: string; deviceId: string; key: string };
 const devices = new Map<string, Pairing>();
@@ -49,6 +50,12 @@ export async function registerDevices(app: FastifyInstance) {
       for (const [key, record] of codes) if (record.vehicleId === id) codes.delete(key);
       if (req.method === 'DELETE') {
         devices.delete(id);
+        auditStore.record({
+          actor: actor.username,
+          action: 'Tracker unpaired',
+          target: vehicle.registrationNumber,
+          details: vehicle.vehicleId,
+        });
         return { paired: false };
       }
       let code: string;
@@ -74,6 +81,12 @@ export async function registerDevices(app: FastifyInstance) {
     const token = randomBytes(32).toString('base64url');
     const deviceId = randomUUID();
     devices.set(vehicleId, { vehicleId, fleetId, deviceId, key: digest(token) });
+    auditStore.record({
+      actor: vehicle.fleetName || fleetId,
+      action: 'Tracker paired',
+      target: vehicle.registrationNumber,
+      details: `Device ${deviceId.slice(0, 8)}`,
+    });
     return { vehicleId, deviceId, token, registrationNumber: vehicle.registrationNumber };
   });
 }

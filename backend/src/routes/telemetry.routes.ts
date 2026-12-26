@@ -1,6 +1,8 @@
 import { drive, routeIds, routeNames } from '../../../shared/simulation.js';
+import { buildTripPackets } from '../../../shared/tripPackets.js';
 import { z } from 'zod';
-import type { VehicleLiveState } from '../../../shared/types.js';
+import { deltaReader } from '../services/deltaReader.js';
+import type { TelemetryPoint, VehicleLiveState } from '../../../shared/types.js';
 import type { FastifyInstance } from 'fastify';
 import { telemetryBatchSchema } from '../schemas/telemetry.schema.js';
 import { telemetryStore } from '../services/telemetryStore.js';
@@ -8,6 +10,7 @@ import { liveHub } from '../ws/liveHub.js';
 
 import { validDevice, paired } from '../services/devices.js';
 import { authStore } from '../services/authStore.js';
+import { mapOverlayStore } from '../services/mapOverlayStore.js';
 
 function allowedIds(token: string) {
   const actor = token && authStore.getUserFromToken(token);
@@ -86,8 +89,17 @@ export async function registerTelemetryRoutes(app: FastifyInstance): Promise<voi
     }
     const result = telemetryStore.ingestBatch(vehicleId, points);
 
-    if (result.latest && !app.hasDecorator('persistentTracking')) {
-      liveHub.broadcastVehicleUpdate(result.latest);
+    if (result.latest) {
+      mapOverlayStore.checkGeofenceCrossings(
+        result.latest.vehicleId,
+        result.latest.fleetId,
+        result.latest.registrationNumber,
+        result.latest.lat,
+        result.latest.lng
+      );
+      if (!app.hasDecorator('persistentTracking')) {
+        liveHub.broadcastVehicleUpdate(result.latest);
+      }
     }
 
     return reply.status(200).send({
@@ -101,19 +113,97 @@ export async function registerTelemetryRoutes(app: FastifyInstance): Promise<voi
     });
   });
 
+  const liveDelta = deltaReader<VehicleLiveState>(v => v.vehicleId, 512);
+  const routeDelta = deltaReader<TelemetryPoint>(p => JSON.stringify([p.deviceId, p.clientPointId]), 128);
+
   // Fetch all live vehicle positions for a fleet
-  app.get('/v1/vehicles/live', async (request, reply) => {
+  app.get<{ Querystring: { cursor?: string } }>('/v1/vehicles/live', async (request, reply) => {
     const ids = scope(request.headers.authorization);
     if (!ids) return reply.status(401).send({ error: 'Unauthorized' });
-    return { vehicles: telemetryStore.getLiveVehicles().filter(v => ids.has(v.vehicleId)) };
+    reply.header('Cache-Control', 'private, no-store');
+    const vehicles = telemetryStore.getLiveVehicles().filter(v => ids.has(v.vehicleId));
+    const { cursor } = request.query;
+    if (typeof cursor !== 'string') return { vehicles };
+    const { changed, ...sync } = liveDelta(vehicles, cursor, request.headers.authorization!, 'live');
+    return { vehicles: changed, ...sync };
   });
 
-  app.get<{ Params: { vehicleId: string } }>('/v1/vehicles/:vehicleId/route', async (request, reply) => {
+  function filterRouteWindow(points: TelemetryPoint[], from?: string, to?: string): TelemetryPoint[] {
+    const fromMs = from ? Date.parse(from) : NaN;
+    const toMs = to ? Date.parse(to) : NaN;
+    if (!Number.isFinite(fromMs) && !Number.isFinite(toMs)) return points;
+    return points.filter((p) => {
+      const ts = Date.parse(p.recordedAt);
+      if (Number.isFinite(fromMs) && ts < fromMs) return false;
+      if (Number.isFinite(toMs) && ts > toMs) return false;
+      return true;
+    });
+  }
+
+  app.get<{
+    Params: { vehicleId: string };
+    Querystring: { cursor?: string; from?: string; to?: string };
+  }>('/v1/vehicles/:vehicleId/route', async (request, reply) => {
     const ids = scope(request.headers.authorization);
     if (!ids) return reply.status(401).send({ error: 'Unauthorized' });
     const { vehicleId } = request.params;
     if (!ids.has(vehicleId)) return reply.status(403).send({ error: 'Forbidden' });
-    return { vehicleId, points: telemetryStore.getVehicleRoute(vehicleId) };
+    reply.header('Cache-Control', 'private, no-store');
+    const { cursor, from, to } = request.query;
+    const points = filterRouteWindow(telemetryStore.getVehicleRoute(vehicleId), from, to);
+    if (typeof cursor !== 'string') return { vehicleId, points };
+    const deltaKey = `${vehicleId}|${from || ''}|${to || ''}`;
+    const { changed, ...sync } = routeDelta(points, cursor, request.headers.authorization!, deltaKey);
+    return { vehicleId, points: changed, ...sync };
+  });
+
+  app.get<{
+    Params: { vehicleId: string };
+    Querystring: { from?: string; to?: string; minStopSec?: string; overspeedKmh?: string };
+  }>('/v1/vehicles/:vehicleId/history', async (request, reply) => {
+    const token = request.headers.authorization?.startsWith('Bearer ')
+      ? request.headers.authorization.slice(7)
+      : '';
+    const actor = token ? authStore.getUserFromToken(token) : null;
+    if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
+
+    const { vehicleId } = request.params;
+    const vehicle = authStore
+      .listVehiclesForActor(actor)
+      .vehicles.find((v) => v.vehicleId === vehicleId);
+    if (!vehicle) return reply.status(403).send({ error: 'Forbidden' });
+
+    const now = new Date();
+    const defaultFrom = new Date(now);
+    defaultFrom.setHours(0, 0, 0, 0);
+    const defaultTo = new Date(now);
+    defaultTo.setHours(23, 59, 59, 999);
+
+    const from = request.query.from || defaultFrom.toISOString();
+    const to = request.query.to || defaultTo.toISOString();
+    const minStopSec = Number(request.query.minStopSec || 120);
+    const overspeedKmh = Number(request.query.overspeedKmh || 80);
+
+    const points = filterRouteWindow(telemetryStore.getVehicleRoute(vehicleId), from, to);
+    const landmarks = mapOverlayStore.listLandmarks(actor);
+    const geofences = mapOverlayStore.listGeofences(actor);
+    const { packets, events, summary } = buildTripPackets(points, landmarks, geofences, {
+      minStopSec: Number.isFinite(minStopSec) ? minStopSec : 120,
+      overspeedKmh: Number.isFinite(overspeedKmh) ? overspeedKmh : 80,
+    });
+
+    reply.header('Cache-Control', 'private, no-store');
+    return {
+      vehicleId,
+      from,
+      to,
+      minStopSec: Number.isFinite(minStopSec) ? minStopSec : 120,
+      overspeedKmh: Number.isFinite(overspeedKmh) ? overspeedKmh : 80,
+      points,
+      packets,
+      events,
+      summary,
+    };
   });
 
   app.get('/ws/live', { websocket: true }, (socket, request) => {
@@ -121,13 +211,19 @@ export async function registerTelemetryRoutes(app: FastifyInstance): Promise<voi
     socket.once('close', () => clearTimeout(timeout));
     socket.once('message', data => {
       clearTimeout(timeout);
-      const token = request.headers.authorization?.slice(7) || data.toString();
-      const actor = authStore.getUserFromToken(token);
+      const msg = data.toString();
+      const headerToken = request.headers.authorization?.slice(7) || '';
+      const fromTicket = !headerToken && msg.startsWith('ticket:')
+        ? authStore.getUserFromWsTicket(msg.slice(7))
+        : null;
+      const actor = fromTicket || authStore.getUserFromToken(headerToken || msg);
       if (!actor) return socket.close(1008);
       const unsubscribe = liveHub.subscribe(actor.fleetId, socket, id => {
-        const ids = allowedIds(token);
-        if (!ids) socket.close(1008);
-        return ids?.has(id) ?? false;
+        const list = authStore
+          .listVehiclesForActor(actor)
+          .vehicles.filter(v => v.status === 'active')
+          .map(v => v.vehicleId);
+        return list.includes(id);
       });
       socket.once('close', unsubscribe);
     });

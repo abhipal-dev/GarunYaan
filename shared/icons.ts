@@ -1,0 +1,187 @@
+import type { IconCategory, ManagedIcon } from './types.js';
+
+export const ICON_CATEGORIES: { id: IconCategory; label: string; description: string }[] = [
+  { id: 'tracker', label: 'Trackers', description: '2D vehicles, trucks, cars, vans, bikes, and phones' },
+  { id: 'landmark', label: 'Landmarks', description: 'Warehouses, fuel stations, tolls, and offices' },
+  { id: 'geofence', label: 'Geofences', description: 'Delivery hubs, checkpoints, and restricted zones' },
+  { id: 'alert', label: 'Alerts', description: 'SOS, speeding, maintenance, and incident pins' },
+];
+
+export const DEFAULT_ICONS: ManagedIcon[] = [
+  {
+    id: 'truck',
+    name: 'Cargo Truck (2D)',
+    category: 'tracker',
+    color: '#2563eb',
+    symbol: 'truck',
+    imageUrl: '/images/icons/truck.png',
+  },
+  {
+    id: 'car-blue',
+    name: 'Car Blue (2D)',
+    category: 'tracker',
+    color: '#2563eb',
+    symbol: 'car-blue',
+    imageUrl: '/images/car-blue.png',
+  },
+  {
+    id: 'car-green',
+    name: 'Car Green (2D)',
+    category: 'tracker',
+    color: '#059669',
+    symbol: 'car-green',
+    imageUrl: '/images/car-green.png',
+  },
+  {
+    id: 'car-grey',
+    name: 'Car Grey (2D)',
+    category: 'tracker',
+    color: '#64748b',
+    symbol: 'car-grey',
+    imageUrl: '/images/car-grey.png',
+  },
+  {
+    id: 'van',
+    name: 'Delivery Van (2D)',
+    category: 'tracker',
+    color: '#0d9488',
+    symbol: 'van',
+    imageUrl: '/images/icons/van.png',
+  },
+  {
+    id: 'bike',
+    name: 'Two-Wheeler (2D)',
+    category: 'tracker',
+    color: '#f97316',
+    symbol: 'bike',
+    imageUrl: '/images/icons/bike.png',
+  },
+  {
+    id: 'bus',
+    name: 'Bus / Shuttle (2D)',
+    category: 'tracker',
+    color: '#7c3aed',
+    symbol: 'bus',
+    imageUrl: '/images/icons/bus.png',
+  },
+  {
+    id: 'tractor',
+    name: 'Heavy Equipment (2D)',
+    category: 'tracker',
+    color: '#ca8a04',
+    symbol: 'tractor',
+    imageUrl: '/images/icons/tractor.png',
+  },
+  {
+    id: 'ambulance',
+    name: 'Ambulance (2D)',
+    category: 'tracker',
+    color: '#e11d48',
+    symbol: 'ambulance',
+    imageUrl: '/images/icons/ambulance.png',
+  },
+  {
+    id: 'phone',
+    name: 'Mobile Handset',
+    category: 'tracker',
+    color: '#0891b2',
+    symbol: 'phone',
+    imageUrl: '/images/icons/phone.png',
+  },
+  {
+    id: 'warehouse',
+    name: 'Warehouse / Depot',
+    category: 'landmark',
+    color: '#2563eb',
+    symbol: 'warehouse',
+    imageUrl: '/images/icons/warehouse.png',
+  },
+  {
+    id: 'fuel',
+    name: 'Fuel Station',
+    category: 'landmark',
+    color: '#059669',
+    symbol: 'fuel',
+    imageUrl: '/images/icons/fuel.png',
+  },
+  {
+    id: 'toll',
+    name: 'Toll Plaza',
+    category: 'landmark',
+    color: '#f97316',
+    symbol: 'toll',
+    imageUrl: '/images/icons/toll.png',
+  },
+  {
+    id: 'office',
+    name: 'Branch Office / HQ',
+    category: 'landmark',
+    color: '#4f46e5',
+    symbol: 'office',
+    imageUrl: '/images/icons/office.png',
+  },
+  {
+    id: 'parking',
+    name: 'Parking Yard',
+    category: 'landmark',
+    color: '#0891b2',
+    symbol: 'parking',
+    imageUrl: '/images/icons/parking.png',
+  },
+  {
+    id: 'zone',
+    name: 'Geofence Zone',
+    category: 'geofence',
+    color: '#7c3aed',
+    symbol: 'zone',
+    imageUrl: '/images/icons/zone.png',
+  },
+  {
+    id: 'hub',
+    name: 'Delivery Hub',
+    category: 'geofence',
+    color: '#059669',
+    symbol: 'hub',
+    imageUrl: '/images/icons/hub.png',
+  },
+  {
+    id: 'gate',
+    name: 'Security Gate',
+    category: 'geofence',
+    color: '#e11d48',
+    symbol: 'gate',
+    imageUrl: '/images/icons/gate.png',
+  },
+  {
+    id: 'sos',
+    name: 'SOS / Emergency',
+    category: 'alert',
+    color: '#e11d48',
+    symbol: 'sos',
+    imageUrl: '/images/icons/sos.png',
+  },
+  {
+    id: 'speed',
+    name: 'Overspeed Pin',
+    category: 'alert',
+    color: '#f97316',
+    symbol: 'speed',
+    imageUrl: '/images/icons/speed.png',
+  },
+  {
+    id: 'wrench',
+    name: 'Service / Maintenance',
+    category: 'alert',
+    color: '#64748b',
+    symbol: 'wrench',
+    imageUrl: '/images/icons/wrench.png',
+  },
+];
+
+export function resolveIcon(icons: ManagedIcon[], iconId?: string): ManagedIcon {
+  if (iconId) {
+    const found = icons.find((item) => item.id === iconId);
+    if (found) return found;
+  }
+  return DEFAULT_ICONS[0];
+}

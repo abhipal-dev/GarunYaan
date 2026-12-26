@@ -3,8 +3,7 @@ import { permissionLabel } from '@/lib/permissionLabels';
 import { confirmChange, Fields, RecordDrawer } from '@/components/ui/RecordDrawer';
 
 import { Avatar, LicenseHistory, AssignedTrackers } from './AccountDetails';
-import { Users, UserCheck, Clock, ShieldAlert, Plus } from 'lucide-react';
-import { StatusFilters } from './StatusFilters';
+import { Users, Plus } from 'lucide-react';
 import { usePreferences } from '../Preferences';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef, RowSelectionState } from '@tanstack/react-table';
@@ -12,9 +11,7 @@ import type { PermissionKey } from '@shared/permissions';
 import type { AuthUser, LicenseQuota, LicensedVehicle } from '@shared/types';
 import { DataTable } from '@/components/ui/DataTable';
 import { UserWizardModal } from '@/components/root/UserWizardModal';
-import { apiFetch } from '@/lib/session';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { API_BASE, apiFetch } from '@/lib/session';
 
 interface UserManagementSectionProps {
   initialAction?: string;
@@ -75,6 +72,9 @@ export function UserManagementSection({
   const [capacity, setCapacity] = useState(
     initialAction === 'full' ? 'full' : initialAction === 'available' ? 'available' : ''
   );
+  const [statusDetail, setStatusDetail] = useState('');
+  const [planTier, setPlanTier] = useState('');
+  const [expiryFilter, setExpiryFilter] = useState('');
   useEffect(() => {
     const account = new URLSearchParams(location.search).get('account');
     if (!account) return;
@@ -96,20 +96,105 @@ export function UserManagementSection({
     return buckets;
   }, [users]);
 
+  const planTiers = useMemo(
+    () => Array.from(new Set(users.map((u) => u.planTier).filter(Boolean))).sort(),
+    [users]
+  );
+
   const results = useMemo(
     () =>
-      groups[filter].filter(
-        (u) =>
-          (!role || u.role === role) &&
-          (!capacity || u.license.usedVehicles >= u.license.maxVehicles === (capacity === 'full'))
-      ),
-    [groups, filter, role, capacity]
+      groups[filter].filter((u) => {
+        if (role && u.role !== role) return false;
+        if (statusDetail && getExpiryBadge(u).label.toLowerCase() !== statusDetail) return false;
+        if (planTier && u.planTier !== planTier) return false;
+        if (capacity === 'full' && u.license.usedVehicles < u.license.maxVehicles) return false;
+        if (capacity === 'available' && u.license.usedVehicles >= u.license.maxVehicles) return false;
+        if (capacity === 'empty' && u.license.usedVehicles > 0) return false;
+        if (expiryFilter === 'none' && u.expiresAt) return false;
+        if (expiryFilter === '7d' || expiryFilter === '30d') {
+          if (!u.expiresAt) return false;
+          const days = Math.ceil((new Date(u.expiresAt).getTime() - Date.now()) / 86400000);
+          const limit = expiryFilter === '7d' ? 7 : 30;
+          if (days <= 0 || days > limit) return false;
+        }
+        return true;
+      }),
+    [groups, filter, role, statusDetail, planTier, capacity, expiryFilter]
   );
 
   const selectedIds = useMemo(
     () => Object.keys(rowSelection).filter((id) => rowSelection[id]),
     [rowSelection]
   );
+
+  const selectedUsers = useMemo(
+    () => users.filter((u) => selectedIds.includes(u.id)),
+    [users, selectedIds]
+  );
+
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  const handleBulkExtendExpiry = async (days: number) => {
+    if (!selectedUsers.length) return;
+    const label = days >= 365 ? '+1 year' : `+${days} days`;
+    if (!(await confirmChange(`Extend license expiry by ${label} for ${selectedUsers.length} user(s)?`)))
+      return;
+    setBulkBusy(true);
+    try {
+      for (const u of selectedUsers) {
+        const baseMs =
+          u.expiresAt && Date.parse(u.expiresAt) > Date.now()
+            ? Date.parse(u.expiresAt)
+            : Date.now();
+        const nextIso = new Date(baseMs + days * 86400000).toISOString().slice(0, 10);
+        const res = await apiFetch(`${API_BASE}/v1/users/${encodeURIComponent(u.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expiresAt: nextIso }),
+        });
+        if (!res.ok) throw new Error();
+      }
+      setRowSelection({});
+      onMessage(`Extended expiry (${label}) for ${selectedUsers.length} user(s).`);
+      await onRefresh();
+    } catch {
+      onMessage('Unable to extend expiry for some selected users.', true);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkToggleStatus = async () => {
+    if (!selectedUsers.length) return;
+    const allSuspended = selectedUsers.every((u) => u.status === 'suspended');
+    const nextStatus = allSuspended ? 'active' : 'suspended';
+    if (
+      !(await confirmChange(
+        `${nextStatus === 'suspended' ? 'Suspend' : 'Activate'} ${selectedUsers.length} selected user(s)?`
+      ))
+    )
+      return;
+    setBulkBusy(true);
+    try {
+      for (const u of selectedUsers) {
+        const res = await apiFetch(`${API_BASE}/v1/licenses/${encodeURIComponent(u.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: nextStatus }),
+        });
+        if (!res.ok) throw new Error();
+      }
+      setRowSelection({});
+      onMessage(
+        `${nextStatus === 'suspended' ? 'Suspended' : 'Activated'} ${selectedUsers.length} user(s).`
+      );
+      await onRefresh();
+    } catch {
+      onMessage('Unable to update status for some selected users.', true);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const handleOpenAdd = () => {
     setEditingUser(null);
@@ -350,25 +435,6 @@ export function UserManagementSection({
           </button>
         </RecordDrawer>
       )}
-      <StatusFilters
-        active={filter}
-        onChange={(index) => {
-          setFilter(index);
-          setRowSelection({});
-          setActiveRowId(null);
-        }}
-        items={[
-          { label: 'All accounts', count: users.length, icon: Users, hint: 'Managed by you' },
-          { label: 'Active', count: groups[1].length, icon: UserCheck, hint: 'No renewal due soon' },
-          { label: 'Expiring soon', count: groups[2].length, icon: Clock, hint: 'Within 14 days' },
-          {
-            label: 'Restricted',
-            count: groups[3].length,
-            icon: ShieldAlert,
-            hint: 'Suspended or expired',
-          },
-        ]}
-      />
       <DataTable
         initialPageSize={25}
         title="User directory"
@@ -387,7 +453,34 @@ export function UserManagementSection({
           Capacity: u.license.maxVehicles,
         })}
         filters={
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex gap-2 flex-wrap items-center">
+            <select
+              className="table-tool"
+              aria-label="Account status"
+              value={statusDetail || (filter > 0 ? `bucket_${filter}` : '')}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v.startsWith('bucket_')) {
+                  setFilter(Number(v.replace('bucket_', '')));
+                  setStatusDetail('');
+                } else if (!v) {
+                  setFilter(0);
+                  setStatusDetail('');
+                } else {
+                  setFilter(0);
+                  setStatusDetail(v);
+                }
+                setRowSelection({});
+                setActiveRowId(null);
+              }}
+            >
+              <option value="">All statuses ({users.length})</option>
+              <option value="active">Active ({groups[1].length})</option>
+              <option value="expiring">Expiring soon ({groups[2].length})</option>
+              <option value="inactive">Inactive / Suspended</option>
+              <option value="expired">Expired</option>
+              <option value="bucket_3">All restricted ({groups[3].length})</option>
+            </select>
             {actorRole === 'root' && (
               <select
                 className="table-tool"
@@ -417,13 +510,52 @@ export function UserManagementSection({
               <option value="">All licenses</option>
               <option value="full">At capacity</option>
               <option value="available">Space available</option>
+              <option value="empty">Zero trackers used</option>
             </select>
-            {(role || capacity || filter > 0) && (
+            {planTiers.length > 0 && (
+              <select
+                className="table-tool"
+                aria-label="Plan tier"
+                value={planTier}
+                onChange={(e) => {
+                  setPlanTier(e.target.value);
+                  setRowSelection({});
+                  setActiveRowId(null);
+                }}
+              >
+                <option value="">All plans</option>
+                {planTiers.map((tier) => (
+                  <option key={tier} value={tier}>
+                    {tier}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              className="table-tool"
+              aria-label="Expiry window"
+              value={expiryFilter}
+              onChange={(e) => {
+                setExpiryFilter(e.target.value);
+                setRowSelection({});
+                setActiveRowId(null);
+              }}
+            >
+              <option value="">Any expiry</option>
+              <option value="7d">Expiring in 7 days</option>
+              <option value="30d">Expiring in 30 days</option>
+              <option value="none">No expiry</option>
+            </select>
+            {(role || capacity || statusDetail || planTier || expiryFilter || filter > 0) && (
               <button
+                type="button"
                 className="ink"
                 onClick={() => {
                   setRole('');
                   setCapacity('');
+                  setStatusDetail('');
+                  setPlanTier('');
+                  setExpiryFilter('');
                   setFilter(0);
                   setRowSelection({});
                   setActiveRowId(null);
@@ -463,6 +595,36 @@ export function UserManagementSection({
                 >
                   {t('EDIT', 'Edit')}
                 </button>
+                {selectedIds.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => handleBulkExtendExpiry(30)}
+                      className="px-3 py-1.5 rounded-lg border border-line bg-surface hover:bg-elevated text-ink uppercase cursor-pointer"
+                    >
+                      +30d Expiry
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() => handleBulkExtendExpiry(365)}
+                      className="px-3 py-1.5 rounded-lg border border-line bg-surface hover:bg-elevated text-ink uppercase cursor-pointer"
+                    >
+                      +1yr Expiry
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={handleBulkToggleStatus}
+                      className="px-3 py-1.5 rounded-lg border border-line bg-surface hover:bg-elevated text-ink uppercase cursor-pointer"
+                    >
+                      {selectedUsers.every((u) => u.status === 'suspended')
+                        ? 'Activate'
+                        : 'Suspend'}
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   disabled={!selectedIds.length}

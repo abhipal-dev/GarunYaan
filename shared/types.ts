@@ -57,6 +57,7 @@ export interface TelemetryPoint extends FixDetails {
   isMock: boolean;
   motionState: MotionState;
   recordedAt: string;
+  receivedAt?: string;
 }
 
 export interface TelemetryBatchPayload {
@@ -83,6 +84,7 @@ export interface VehicleLiveState extends FixDetails {
   onDuty: boolean;
   status: 'moving' | 'idle' | 'offline';
   lastSeenAt: string;
+  receivedAt?: string;
 }
 
 export interface WebSocketLiveEvent {
@@ -120,6 +122,22 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
+export type IconCategory = 'tracker' | 'landmark' | 'geofence' | 'alert';
+
+export interface ManagedIcon {
+  id: string;
+  name: string;
+  category: IconCategory;
+  color: string;
+  /** Built-in SVG key or uploaded data:image/* / custom SVG */
+  symbol: string;
+  svgPath?: string;
+  imageUrl?: string;
+  isCustom?: boolean;
+  createdBy?: string;
+  createdAt?: string;
+}
+
 export interface LicensedVehicle {
   vehicleId: string;
   fleetId: string;
@@ -129,6 +147,7 @@ export interface LicensedVehicle {
   vehicleLabel: string;
   driverName: string;
   driverPhone: string;
+  iconId?: string;
   paired?: boolean;
   pairingCode: string;
   status: 'active' | 'inactive';
@@ -145,5 +164,136 @@ export interface TranslationEntry {
   editCount?: number;
   updatedBy?: string;
   updatedAt?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  target: string;
+  details?: string;
+}
+
+export interface LandmarkPin {
+  id: string;
+  fleetId: string;
+  name: string;
+  iconId: string;
+  lat: number;
+  lng: number;
+  notes?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface GeofenceZone {
+  id: string;
+  fleetId: string;
+  name: string;
+  iconId: string;
+  lat: number;
+  lng: number;
+  radiusM: number;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ShareLinkInfo {
+  token: string;
+  vehicleId: string;
+  fleetId: string;
+  expiresAt: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface TripPacket {
+  id: string;
+  type: 'trip';
+  tripNumber: number;
+  startTime: string;
+  endTime: string;
+  durationSec: number;
+  distanceKm: number;
+  avgSpeedKmh: number;
+  maxSpeedKmh: number;
+  startLat: number;
+  startLng: number;
+  endLat: number;
+  endLng: number;
+  startPlace?: string;
+  endPlace?: string;
+  startIndex: number;
+  endIndex: number;
+  pointCount: number;
+}
+
+export interface StopPacket {
+  id: string;
+  type: 'stop';
+  stopNumber: number;
+  startTime: string;
+  endTime: string;
+  durationSec: number;
+  lat: number;
+  lng: number;
+  placeName?: string;
+  avgBatteryPct: number;
+  startIndex: number;
+  endIndex: number;
+  pointCount: number;
+}
+
+export interface GapPacket {
+  id: string;
+  type: 'gap';
+  startTime: string;
+  endTime: string;
+  durationSec: number;
+  distanceKm: number;
+  startIndex: number;
+  endIndex: number;
+}
+
+export type HistoryPacket = TripPacket | StopPacket | GapPacket;
+
+export interface HistoryEvent {
+  id: string;
+  timestamp: string;
+  type: 'geofence_enter' | 'geofence_exit' | 'overspeed' | 'mock_gps' | 'low_battery';
+  label: string;
+  details: string;
+  lat: number;
+  lng: number;
+  pointIndex: number;
+}
+
+export interface VehicleHistorySummary {
+  totalDistanceKm: number;
+  driveDurationSec: number;
+  stopDurationSec: number;
+  gapDurationSec: number;
+  tripCount: number;
+  stopCount: number;
+  maxSpeedKmh: number;
+  avgMovingSpeedKmh: number;
+  pointCount: number;
+  batteryStart?: number;
+  batteryEnd?: number;
+  startTime?: string;
+  endTime?: string;
+}
+
+export interface VehicleHistoryResponse {
+  vehicleId: string;
+  from: string;
+  to: string;
+  minStopSec: number;
+  overspeedKmh: number;
+  points: TelemetryPoint[];
+  packets: HistoryPacket[];
+  events: HistoryEvent[];
+  summary: VehicleHistorySummary;
 }
 

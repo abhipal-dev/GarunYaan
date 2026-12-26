@@ -4,9 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { Eye, EyeOff } from 'lucide-react';
 import { AccountLayout } from '@/components/AccountLayout';
-import { apiFetch } from '@/lib/session';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { API_BASE, apiFetch } from '@/lib/session';
 
 export default function ForgotPasswordPage() {
   const [identifier, setIdentifier] = useState('');

@@ -1,7 +1,8 @@
 import { createApp } from './app.js';
 
 const PORT = Number(process.env.PORT || 4000);
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST =
+  process.env.HOST || (process.env.RENDER || process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
 
 async function bootstrap() {
   const app = await createApp(process.env.GY_DATA_DIR, true);

@@ -9,13 +9,18 @@ import { PortalRail } from './PortalRail';
 import type { AuthUser, LicensedVehicle } from '@shared/types';
 import { clearSession } from '@/lib/session';
 import LiveFleetMap from './LiveFleetMap';
+import { IconManagerSection } from './IconManagerSection';
+import { SettingsPageSection } from './SettingsPageSection';
+import { RouteReport } from './RouteReport';
+import { HistorySection } from './HistorySection';
+import { Toast } from './ui/Feedback';
 
 interface FleetWorkspaceProps {
   user: AuthUser | null;
   vehicles: LicensedVehicle[];
   users?: AuthUser[];
-  active?: 'map' | 'users' | 'trackers';
-  onModule?: (id: 'map' | 'users' | 'trackers') => void;
+  active?: 'map' | 'users' | 'trackers' | 'icons' | 'settings' | 'reports' | 'history';
+  onModule?: (id: 'map' | 'users' | 'trackers' | 'icons' | 'settings' | 'reports' | 'history') => void;
   showMap?: boolean;
   children: ReactNode;
   overview?: ReactNode;
@@ -34,34 +39,50 @@ export function FleetWorkspace({
   const launcher = useRef<Launcher>(null);
   const router = useRouter();
   const { prefs } = usePreferences();
-
+  const [notice, setNotice] = useState<{ text: string; isError: boolean } | null>(null);
   const [view, setView] = useState('home');
+  const [historyVehicleId, setHistoryVehicleId] = useState<string>('');
   useEffect(() => {
     const sync = () => {
       const hash = location.hash.slice(1);
       setView(hash === 'live' ? 'home' : hash || 'home');
+      const vParam = new URLSearchParams(location.search).get('vehicle');
+      if (vParam) setHistoryVehicleId(vParam);
     };
     sync();
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
   const registryOnly = view === 'trackers' && !onModule;
+  const iconsOnly = view === 'icons' && !onModule;
+  const settingsOnly = view === 'settings' && !onModule;
+  const reportsOnly = view === 'reports' && !onModule;
+  const historyOnly = view === 'history' && !onModule;
   const summary = view === 'overview' && !!onModule;
   function navigate(id: string) {
     if (id === 'map') id = 'home';
     if (
       !onModule &&
       user?.role !== 'fleet' &&
-      ['users', 'trackers', 'overview', 'languages'].includes(id)
+      ['users', 'trackers', 'overview', 'languages', 'icons', 'settings', 'reports', 'history'].includes(id)
     ) {
-      router.push('/' + user?.role + '#' + id);
+      router.push('/' + user?.role + location.search + '#' + id);
       return;
     }
     if (id === 'languages') {
       router.push('/root#languages');
       return;
     }
-    onModule?.(id === 'users' || id === 'trackers' ? id : 'map');
+    onModule?.(
+      id === 'users' ||
+        id === 'trackers' ||
+        id === 'icons' ||
+        id === 'settings' ||
+        id === 'reports' ||
+        id === 'history'
+        ? id
+        : 'map'
+    );
     setView(id);
     const hash = id;
     history.replaceState(null, '', location.pathname + '#' + hash);
@@ -97,6 +118,14 @@ export function FleetWorkspace({
           <h1>
             {registryOnly
               ? 'Tracker management'
+              : iconsOnly
+              ? 'Icon manager'
+              : settingsOnly
+              ? 'Settings'
+              : reportsOnly
+              ? 'Reports'
+              : historyOnly || active === 'history'
+              ? 'Tracker history'
               : summary
               ? 'Account overview'
               : view === 'preview'
@@ -151,22 +180,55 @@ export function FleetWorkspace({
       </header>
 
       <main className="w-full max-w-[1600px] mx-auto px-4 py-2 sm:px-6 space-y-3">
+        {notice && <Toast notice={notice} dismiss={() => setNotice(null)} />}
         {!user && (
           <Link href="/login" className="text-orange-400">
             Log in to see your trackers
           </Link>
         )}
-        {user && showMap && !registryOnly && !summary && (
+        {user && showMap && !registryOnly && !iconsOnly && !settingsOnly && !reportsOnly && !historyOnly && !summary && (
           <LiveFleetMap
             registry={vehicles}
             canReadHistory={user.role === 'root' || user.permissions.includes('HISTORY_PLAYBACK')}
             speedUnit={prefs.unit === 'mph' ? 'mph' : 'kmh'}
             liveOnly={user.role === 'admin'}
+            onOpenHistory={(vehicleId) => {
+              setHistoryVehicleId(vehicleId);
+              const url = new URL(location.href);
+              url.searchParams.set('vehicle', vehicleId);
+              url.hash = 'history';
+              history.replaceState(null, '', url);
+              navigate('history');
+            }}
           />
         )}
 
+        {user && iconsOnly && (
+          <IconManagerSection
+            vehicles={vehicles}
+            onMessage={(text, isError = false) => setNotice({ text, isError })}
+          />
+        )}
+        {user && settingsOnly && (
+          <SettingsPageSection
+            user={user}
+            onMessage={(text, isError = false) => setNotice({ text, isError })}
+          />
+        )}
+        {user && reportsOnly && (
+          <div className="bg-surface border border-line rounded-2xl p-5">
+            <RouteReport vehicles={vehicles} report />
+          </div>
+        )}
+        {user && historyOnly && (
+          <HistorySection
+            vehicles={vehicles}
+            initialVehicleId={historyVehicleId}
+            onMessage={(text, isError = false) => setNotice({ text, isError })}
+          />
+        )}
         {summary && overview}
-        {(onModule || registryOnly || !user) && children}
+        {(onModule || (registryOnly && !iconsOnly && !settingsOnly && !reportsOnly && !historyOnly) || !user) && children}
       </main>
     </div>
   );

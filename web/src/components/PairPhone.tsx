@@ -116,9 +116,9 @@ export function PairPhone({
           <Smartphone size={14} />
           {pair ? 'New code' : connected ? 'Replace phone' : 'Pair phone'}
         </button>
-        <button disabled={busy} type="button" onClick={() => change(true)} className="text-rose-700">
+        {(connected || pair) && <details><summary className="cursor-pointer" aria-label="Pairing actions">More</summary><button disabled={busy} type="button" onClick={() => change(true)} className="text-rose-700">
           Revoke
-        </button>
+        </button></details>}
       </div>
       {message && message !== 'Code copied' && <span role="status">{message}</span>}
     </div>

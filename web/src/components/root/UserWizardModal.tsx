@@ -8,9 +8,7 @@ import { X, Check } from 'lucide-react';
 import { PERMISSION_TEMPLATES, type PermissionKey } from '@shared/permissions';
 import type { AuthUser, LicenseQuota } from '@shared/types';
 import { CountryPhoneField } from '@/components/CountryPhoneField';
-import { apiFetch } from '@/lib/session';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { API_BASE, apiFetch } from '@/lib/session';
 
 interface UserWizardModalProps {
   t?: (key: string, fallback: string) => string;

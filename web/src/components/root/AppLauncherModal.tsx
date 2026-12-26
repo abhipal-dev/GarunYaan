@@ -12,8 +12,9 @@ import {
   Settings as Gear,
   X,
   Star,
+  Shapes,
 } from 'lucide-react';
-import { Settings, usePreferences } from '../Preferences';
+import { usePreferences } from '../Preferences';
 import type { AuthUser, LicensedVehicle } from '@shared/types';
 import type { ConsoleSection } from './OverviewSection';
 
@@ -28,6 +29,7 @@ interface LauncherAppItem {
     | 'users'
     | 'trackers'
     | 'languages'
+    | 'icons'
     | 'map'
     | 'settings'
     | 'history'
@@ -56,6 +58,8 @@ function LauncherSpotIcon({ type }: { type: LauncherAppItem['icon'] }) {
       return <Route className="size-10 text-orange-500" />;
     case 'settings':
       return <Gear className="size-10 text-primary" aria-hidden="true" />;
+    case 'icons':
+      return <Shapes className="size-10 text-primary" aria-hidden="true" />;
     case 'home':
       return (
         <svg viewBox="0 0 48 48" className="w-11 h-11" aria-hidden="true">
@@ -143,10 +147,11 @@ export function workspaceModules(
       icon: 'users',
     },
     { id: 'trackers', label: t('TRACKERS_MANAGEMENT', 'Tracker Management'), icon: 'trackers' },
+    { id: 'icons', label: 'Icon Manager', icon: 'icons' },
     { id: 'settings', label: 'Settings', icon: 'settings' },
   ];
   if (root || user.permissions.includes('HISTORY_PLAYBACK'))
-    apps.splice(3, 0, { id: 'history', label: 'Route history', icon: 'history' });
+    apps.splice(3, 0, { id: 'history', label: 'History', icon: 'history' });
   if (root || user.permissions.includes('REPORTS_TRIPS'))
     apps.splice(3, 0, { id: 'reports', label: 'Reports', icon: 'reports' });
   if (root) {
@@ -229,13 +234,8 @@ export function AppsButton({
   }));
   function choose(id: ModuleId) {
     update({ recent: [id, ...prefs.recent.filter((x) => x !== id)].slice(0, 3) });
-    if (
-      id === 'history' ||
-      id === 'reports' ||
-      id === 'settings' ||
-      (id === 'users' && user.role === 'fleet')
-    ) {
-      setPanel(id === 'users' ? 'account' : id);
+    if (id === 'users' && user.role === 'fleet') {
+      setPanel('account');
       if (!dialog.current?.open) dialog.current?.showModal();
       return;
     }
@@ -409,6 +409,7 @@ export function AppsButton({
                             history: 'Stored GPS fixes',
                             reports: 'Route distance',
                             languages: 'Translations',
+                            icons: 'Trackers & landmarks',
                             settings: 'Workspace preferences',
                           }[item.id]
                         }
@@ -452,8 +453,6 @@ export function AppsButton({
               )}
               {panel === 'reports' || panel === 'history' ? (
                 <RouteReport vehicles={vehicles} report={panel === 'reports'} />
-              ) : panel === 'settings' ? (
-                <Settings user={user} />
               ) : (
                 <div className="space-y-2 text-sm font-normal">
                   <p>Account status &middot; {user.status}</p>

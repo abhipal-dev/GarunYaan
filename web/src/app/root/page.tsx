@@ -13,11 +13,13 @@ import { OverviewSection, type ConsoleSection } from '@/components/root/Overview
 import { UserManagementSection } from '@/components/root/UserManagementSection';
 import { TrackersManagementSection } from '@/components/root/TrackersManagementSection';
 import { LanguageEditorSection } from '@/components/root/LanguageEditorSection';
-import { apiFetch, currentUser as loadUser, clearSession } from '@/lib/session';
+import { IconManagerSection } from '@/components/IconManagerSection';
+import { SettingsPageSection } from '@/components/SettingsPageSection';
+import { RouteReport } from '@/components/RouteReport';
+import { HistorySection } from '@/components/HistorySection';
+import { API_BASE, apiFetch, currentUser as loadUser, clearSession } from '@/lib/session';
 import { ALL_PERMISSIONS } from '@shared/permissions';
 import type { AuthUser, LicensedVehicle, SupportedLanguage, TranslationEntry } from '@shared/types';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 interface RootOverviewData {
   admins: AuthUser[];
@@ -34,10 +36,28 @@ export default function RootDashboardPage() {
   // Active section (default landing page: overview)
   const initialAction = useRef('');
   const [section, setSection] = useState<ConsoleSection | 'map'>('overview');
+  const [historyVehicleId, setHistoryVehicleId] = useState('');
   useEffect(() => {
-    const id = window.location.hash.slice(1);
-    if (id === 'home' || id === 'live') setSection('map');
-    if (id === 'users' || id === 'trackers' || id === 'languages') setSection(id);
+    const sync = () => {
+      const id = window.location.hash.slice(1);
+      if (id === 'home' || id === 'live') setSection('map');
+      if (
+        id === 'users' ||
+        id === 'trackers' ||
+        id === 'languages' ||
+        id === 'icons' ||
+        id === 'settings' ||
+        id === 'reports' ||
+        id === 'history'
+      ) {
+        setSection(id);
+      }
+      const vParam = new URLSearchParams(window.location.search).get('vehicle');
+      if (vParam) setHistoryVehicleId(vParam);
+    };
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
   }, []);
   useEffect(() => {
     initialAction.current = '';
@@ -134,6 +154,10 @@ export default function RootDashboardPage() {
     users: t('USER_MANAGEMENT', 'User Management'),
     trackers: t('TRACKERS_MANAGEMENT', 'Trackers Management'),
     languages: t('LANGUAGE_EDITOR', 'Language Editor'),
+    icons: 'Icon Manager',
+    settings: 'Settings',
+    reports: 'Reports',
+    history: 'History',
   };
 
   if (!ready) return <LoadingWorkspace />;
@@ -284,6 +308,10 @@ export default function RootDashboardPage() {
             liveOnly
             canReadHistory
             speedUnit={prefs.unit === 'mph' ? 'mph' : 'kmh'}
+            onOpenHistory={(vehicleId) => {
+              setHistoryVehicleId(vehicleId);
+              navigate('history');
+            }}
           />
         )}
         {section === 'overview' && (
@@ -328,6 +356,36 @@ export default function RootDashboardPage() {
             onSaved={(updated) => setTranslations(updated)}
             onMessage={showMessage}
             t={t}
+          />
+        )}
+
+        {section === 'icons' && (
+          <IconManagerSection
+            vehicles={data.vehicles}
+            onRefreshVehicles={loadConsoleData}
+            onMessage={showMessage}
+          />
+        )}
+
+        {section === 'settings' && (
+          <SettingsPageSection
+            user={currentUser}
+            onUserUpdated={(updated) => setCurrentUser(updated)}
+            onMessage={showMessage}
+          />
+        )}
+
+        {section === 'reports' && (
+          <div className="bg-surface border border-line rounded-2xl p-5">
+            <RouteReport vehicles={data.vehicles} report />
+          </div>
+        )}
+
+        {section === 'history' && (
+          <HistorySection
+            vehicles={data.vehicles}
+            initialVehicleId={historyVehicleId}
+            onMessage={showMessage}
           />
         )}
       </main>

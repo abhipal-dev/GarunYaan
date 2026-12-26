@@ -9,9 +9,11 @@ import { OverviewSection } from '@/components/root/OverviewSection';
 import { FleetWorkspace } from '@/components/FleetWorkspace';
 import { UserManagementSection } from '@/components/root/UserManagementSection';
 import { TrackersManagementSection } from '@/components/root/TrackersManagementSection';
-import { apiFetch, currentUser as loadUser } from '@/lib/session';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { IconManagerSection } from '@/components/IconManagerSection';
+import { SettingsPageSection } from '@/components/SettingsPageSection';
+import { RouteReport } from '@/components/RouteReport';
+import { HistorySection } from '@/components/HistorySection';
+import { API_BASE, apiFetch, currentUser as loadUser } from '@/lib/session';
 
 interface AdminOverviewData {
   admin: AuthUser;
@@ -23,7 +25,8 @@ export default function AdminDashboardPage() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [data, setData] = useState<AdminOverviewData | null>(null);
   const [actorPermissions, setActorPermissions] = useState<PermissionKey[]>([]);
-  const [tab, setTab] = useState<'map' | 'users' | 'trackers'>('map');
+  const [tab, setTab] = useState<'map' | 'users' | 'trackers' | 'icons' | 'settings' | 'reports' | 'history'>('map');
+  const [historyVehicleId, setHistoryVehicleId] = useState('');
   const [ready, setReady] = useState(false);
   const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -57,9 +60,27 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    const id = window.location.hash.slice(1);
-    if (id === 'users' || id === 'trackers') setTab(id);
+    const syncHash = () => {
+      const id = window.location.hash.slice(1);
+      if (
+        id === 'users' ||
+        id === 'trackers' ||
+        id === 'icons' ||
+        id === 'settings' ||
+        id === 'reports' ||
+        id === 'history'
+      ) {
+        setTab(id);
+      } else if (id === 'home' || id === 'live') {
+        setTab('map');
+      }
+      const vParam = new URLSearchParams(window.location.search).get('vehicle');
+      if (vParam) setHistoryVehicleId(vParam);
+    };
+    syncHash();
+    window.addEventListener('hashchange', syncHash);
     loadData();
+    return () => window.removeEventListener('hashchange', syncHash);
   }, [loadData]);
 
   const t = (_k: string, fallback: string) => fallback;
@@ -107,7 +128,14 @@ export default function AdminDashboardPage() {
             vehicles={data.vehicles}
             t={t}
             onNavigate={(id) => {
-              if (id === 'users' || id === 'trackers') {
+              if (
+                id === 'users' ||
+                id === 'trackers' ||
+                id === 'icons' ||
+                id === 'settings' ||
+                id === 'reports' ||
+                id === 'history'
+              ) {
                 setTab(id);
                 window.scrollTo(0, 0);
               }
@@ -138,6 +166,36 @@ export default function AdminDashboardPage() {
           onRefresh={loadData}
           onMessage={(text, isError = false) => setBanner({ text, isError })}
           t={t}
+        />
+      )}
+
+      {tab === 'icons' && (
+        <IconManagerSection
+          vehicles={data?.vehicles || []}
+          onRefreshVehicles={loadData}
+          onMessage={(text, isError = false) => setBanner({ text, isError })}
+        />
+      )}
+
+      {tab === 'settings' && (
+        <SettingsPageSection
+          user={currentUser}
+          onUserUpdated={(updated) => setCurrentUser(updated)}
+          onMessage={(text, isError = false) => setBanner({ text, isError })}
+        />
+      )}
+
+      {tab === 'reports' && (
+        <div className="bg-surface border border-line rounded-2xl p-5">
+          <RouteReport vehicles={data?.vehicles || []} report />
+        </div>
+      )}
+
+      {tab === 'history' && (
+        <HistorySection
+          vehicles={data?.vehicles || []}
+          initialVehicleId={historyVehicleId}
+          onMessage={(text, isError = false) => setBanner({ text, isError })}
         />
       )}
     </FleetWorkspace>

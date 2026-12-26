@@ -2,10 +2,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Languages, Search, MoreVertical, ArrowUpDown, Upload, X, Check } from 'lucide-react';
-import { apiFetch } from '@/lib/session';
+import { API_BASE, apiFetch } from '@/lib/session';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import type { SupportedLanguage, TranslationEntry } from '@shared/types';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 interface LanguageEditorSectionProps {
   entries: TranslationEntry[];
@@ -22,6 +21,7 @@ export function LanguageEditorSection({ entries, onSaved, onMessage, t }: Langua
   const [editingKey, setEditingKey] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 250);
   const [sortAsc, setSortAsc] = useState(true);
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
@@ -246,7 +246,7 @@ export function LanguageEditorSection({ entries, onSaved, onMessage, t }: Langua
   // Filter + sort + paginate cleanly
   const filtered = drafts
     .filter((row) => {
-      const q = search.trim().toLowerCase();
+      const q = debouncedSearch.trim().toLowerCase();
       if (!q) return true;
       return row.key.toLowerCase().includes(q) || row[editLang].toLowerCase().includes(q);
     })

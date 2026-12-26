@@ -2,6 +2,7 @@ import { ThemeToggle } from './Preferences';
 import Link from 'next/link';
 import { ArrowLeft, Check, Navigation, Smartphone } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { BackendWarmup } from './BackendWarmup';
 
 export function AccountLayout({
   signup = false,
@@ -10,15 +11,18 @@ export function AccountLayout({
   signup?: boolean;
   children: React.ReactNode;
 }) {
-  const photo = signup ? 'cargo-fleet' : 'realtime-highway';
+  const photo = signup ? 'driver' : 'ghats';
   const Icon = signup ? Smartphone : Navigation;
   return (
-    <main className="gy-ui-shell min-h-dvh bg-canvas text-ink lg:grid lg:grid-cols-[46%_54%]">
+    <main className="gy-ui-shell account-site min-h-dvh bg-canvas text-ink lg:grid lg:grid-cols-[46%_54%]">
+      <BackendWarmup />
       <section className="relative isolate overflow-hidden bg-[#071c37] text-white flex flex-col justify-between p-6 sm:p-9 lg:p-[4vw]">
         <img
-          src={'/images/cards/' + photo + '.jpg'}
+          src={'/images/journey-' + photo + '-1920.webp'}
+          srcSet={`/images/journey-${photo}-960.webp 960w, /images/journey-${photo}-1920.webp 1920w`}
+          sizes="(max-width: 1023px) 100vw, 180vh"
           alt=""
-          className="absolute -z-20 inset-0 size-full object-cover object-center"
+          className="absolute -z-20 inset-0 size-full object-cover object-[86%_center]"
         />
         <div className="absolute -z-10 inset-0 bg-linear-to-b from-[#03162e]/95 via-[#082442]/25 to-[#031429] max-lg:bg-[#061b37]/65" />
         <div className="absolute -z-10 inset-0 bg-linear-to-t from-[#031429] via-[#031429]/30 to-transparent" />
@@ -27,7 +31,7 @@ export function AccountLayout({
         </Link>
         <div className="hidden lg:block mt-40 max-w-lg">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-2 text-xs font-medium backdrop-blur">
-            <Icon size={15} className="text-cyan-300" />
+            <Icon size={15} className="text-sky-300" />
             {signup ? 'Android Beacon' : 'Vehicle tracking'}
           </div>
           <h2 className="mt-5 text-[clamp(2.25rem,3.7vw,4rem)] font-bold leading-[1.05]">
@@ -35,13 +39,13 @@ export function AccountLayout({
               <>
                 Your first tracker
                 <br />
-                is <span className="text-cyan-300">your phone.</span>
+                is <span className="text-sky-300">your phone.</span>
               </>
             ) : (
               <>
                 Your fleet,
                 <br />
-                <span className="text-cyan-300">in one place.</span>
+                <span className="text-sky-300">in one place.</span>
               </>
             )}
           </h2>
@@ -56,7 +60,7 @@ export function AccountLayout({
               : ['Live positions', 'Route history', 'Offline sync']
             ).map((item) => (
               <span key={item} className="inline-flex items-center gap-2 text-sm">
-                <Check size={15} className="text-cyan-300" />
+                <Check size={15} className="text-sky-300" />
                 {item}
               </span>
             ))}
@@ -77,7 +81,7 @@ export function AccountLayout({
             {signup ? 'Log in' : 'Create account'}
           </Link>
         </div>
-        <div className="mx-auto w-full max-w-[490px] rounded-2xl bg-surface border border-line/80 p-6 sm:p-9 shadow-[0_16px_55px_#1235640d] space-y-6">
+        <div className="account-entry mx-auto w-full max-w-[490px] rounded-2xl bg-surface border border-line/80 p-6 sm:p-9 shadow-[0_16px_55px_#1235640d] space-y-6">
           {children}
         </div>
         <footer className="flex items-center justify-between text-xs text-subtle">

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import { CircleAlert, CheckCircle2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CircleAlert, CheckCircle2, X, Loader2 } from 'lucide-react';
 
 export function Toast({
   notice,
@@ -35,10 +35,50 @@ export function Toast({
 }
 
 export function LoadingWorkspace() {
+  const [elapsedSec, setElapsedSec] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   return (
     <div className="min-h-screen bg-canvas" role="status">
-      <div className="h-16 bg-slate-900" />
+      <div className="h-16 bg-slate-900 flex items-center px-6 text-white text-sm font-bold">
+        GarunYaan
+      </div>
       <span className="sr-only">Loading workspace</span>
+      {elapsedSec >= 3 && (
+        <div className="max-w-md mx-auto mt-8 px-4">
+          <div className="rounded-2xl bg-surface border border-line p-5 shadow-sm space-y-3 text-xs">
+            <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
+              <Loader2 size={17} className="animate-spin text-primary shrink-0" />
+              <span>Preparing your workspace...</span>
+            </div>
+            <div className="space-y-1.5 text-subtle">
+              <div className="flex items-center gap-2 text-emerald-700 font-medium">
+                <span>✓</span> Web interface ready
+              </div>
+              <div className="flex items-center gap-2 text-ink">
+                <span>{elapsedSec >= 12 ? '●' : '○'}</span>
+                <span>
+                  {elapsedSec >= 12
+                    ? 'Waking tracking server (free tier may take up to ~50s after idle)...'
+                    : 'Connecting to tracking server...'}
+                </span>
+              </div>
+            </div>
+            {elapsedSec >= 60 && (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-3 py-1.5 rounded-lg bg-primary text-on-primary font-semibold cursor-pointer"
+              >
+                Retry connection
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <div className="p-6 space-y-5 animate-pulse">
         <div className="w-48 rounded-lg h-8 bg-elevated" />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

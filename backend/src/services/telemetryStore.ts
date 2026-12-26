@@ -125,6 +125,7 @@ class TelemetryStore {
     }
     const history = this.routeHistory.get(vehicleId)!;
 
+    const receivedAt = new Date().toISOString();
     const previousLatest = history.at(-1);
     let accepted = 0;
     const rejectedIds: string[] = [];
@@ -160,7 +161,7 @@ class TelemetryStore {
         continue;
       }
       this.seenPointIds.add(key);
-      history.splice(index, 0, pt);
+      history.splice(index, 0, { ...pt, receivedAt });
       if (history.length > 2000) {
         const dropped = history.shift()!;
         this.seenPointIds.delete(JSON.stringify([vehicleId, dropped.deviceId, dropped.clientPointId]));
@@ -199,6 +200,7 @@ class TelemetryStore {
       onDuty: true,
       status: newest.speedKmh > 3 ? 'moving' : 'idle',
       lastSeenAt: newest.recordedAt,
+      receivedAt: newest.receivedAt,
     };
 
     this.latestVehicles.set(vehicleId, updated);

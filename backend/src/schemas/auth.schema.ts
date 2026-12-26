@@ -103,6 +103,7 @@ export const createVehicleSchema = z.object({
   vehicleLabel: z.string().trim().min(2, 'Enter vehicle model or label').max(60),
   driverName: z.string().trim().max(60).default(''),
   driverPhone: optionalIntlPhoneSchema,
+  iconId: z.string().trim().max(40).optional(),
   targetFleetId: z.string().trim().optional(),
 });
 
@@ -139,5 +140,19 @@ export const moveVehiclesSchema = z.object({
 export const resetPasswordSchema = z.object({
   identifier: z.string().trim().min(2, 'Enter your username or mobile number'),
   verification: z.string().trim().min(2, 'Enter your fleet name or saved mobile number to verify'),
+  newPassword: z.string().min(6, 'New password must be at least 6 characters').max(128),
+});
+
+export const updateProfileSchema = z.object({
+  fullName: z.string().trim().min(2, 'Name must be at least 2 characters').max(80).optional(),
+  fleetName: z.string().trim().min(2, 'Fleet or business name is required').max(100).optional(),
+  country: countrySchema.optional(),
+  phone: optionalIntlPhoneSchema.optional(),
+  mapRegion: z.string().trim().max(60).optional(),
+  speedUnit: z.enum(['kmh', 'mph']).optional(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Enter your current password').max(128),
   newPassword: z.string().min(6, 'New password must be at least 6 characters').max(128),
 });

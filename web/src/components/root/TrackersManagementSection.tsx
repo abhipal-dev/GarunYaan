@@ -6,15 +6,15 @@ import { confirmChange } from '@/components/ui/RecordDrawer';
 
 import { PairPhone } from '@/components/PairPhone';
 import { StatusFilters } from './StatusFilters';
-import { Radio, Smartphone, Unplug, PauseCircle } from 'lucide-react';
+import { Radio } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
-import type { ColumnDef, RowSelectionState } from '@tanstack/react-table';
-import { Plus, X, ArrowRightLeft } from 'lucide-react';
+import type { RowSelectionState } from '@tanstack/react-table';
+import { Plus, X, ArrowRightLeft, Shapes } from 'lucide-react';
 import type { AuthUser, LicensedVehicle } from '@shared/types';
-import { DataTable } from '@/components/ui/DataTable';
-import { apiFetch } from '@/lib/session';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { CommonTrackersTable } from '@/components/CommonTrackersTable';
+import { ManagedIconGlyph } from '@/components/IconManagerSection';
+import { useIconLibrary } from '@/lib/iconLibrary';
+import { API_BASE, apiFetch } from '@/lib/session';
 
 interface TrackersManagementSectionProps {
   initialAction?: string;
@@ -34,6 +34,7 @@ export function TrackersManagementSection({
   t,
 }: TrackersManagementSectionProps) {
   const [selectedUserId, setSelectedUserId] = useState<string>('all');
+  const [iconFilter, setIconFilter] = useState<string>('all');
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
 
   // Add tracker modal
@@ -51,6 +52,13 @@ export function TrackersManagementSection({
   useModalFocus(showMove);
   const [moveTargetFleetId, setMoveTargetFleetId] = useState('');
 
+  // Bulk assign icon modal
+  const { icons } = useIconLibrary();
+  const trackerIcons = useMemo(() => icons.filter((i) => i.category === 'tracker'), [icons]);
+  const [showBulkIcon, setShowBulkIcon] = useState(false);
+  useModalFocus(showBulkIcon);
+  const [bulkIconId, setBulkIconId] = useState('truck');
+
   React.useEffect(() => {
     if (!showMove) return;
     function close(e: KeyboardEvent) {
@@ -59,7 +67,32 @@ export function TrackersManagementSection({
       }
     }
     document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
+    const handleBulkAssignIcon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedVehicleIds.length || !bulkIconId) return;
+    setSaving(true);
+    try {
+      for (const vid of selectedVehicleIds) {
+        const res = await apiFetch(`${API_BASE}/v1/vehicles/${encodeURIComponent(vid)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ iconId: bulkIconId }),
+        });
+        if (!res.ok) throw new Error();
+      }
+      const count = selectedVehicleIds.length;
+      setRowSelection({});
+      setShowBulkIcon(false);
+      onMessage(`Assigned icon to ${count} tracker(s).`);
+      await onRefresh();
+    } catch {
+      onMessage('Unable to update icon for some selected trackers.', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return () => document.removeEventListener('keydown', close);
   }, [showMove, saving]);
   const selectedFleetUser = fleets.find((u) => u.id === selectedUserId) || null;
 
@@ -181,77 +214,41 @@ export function TrackersManagementSection({
     [scopedVehicles]
   );
 
-  const trackerColumns: ColumnDef<LicensedVehicle, unknown>[] = [
-    {
-      id: 'vehicle',
-      accessorFn: (v) => [v.registrationNumber, v.vehicleLabel, v.vehicleId].join(' '),
-      header: 'Trackers',
-      cell: ({ row }) => (
-        <button className="text-start" onClick={() => setDetails(row.original)}>
-          <div className="flex items-center gap-2 font-bold text-ink">
-            <Radio size={16} className="text-primary" />
-            {row.original.registrationNumber}
-          </div>
-          <div className="text-xs text-subtle">{row.original.vehicleLabel}</div>
-          <div className="text-xs text-subtle">{row.original.vehicleId}</div>
-        </button>
-      ),
-    },
-    {
-      accessorKey: 'fleetName',
-      header: 'Fleet',
-    },
-    {
-      id: 'driver',
-      header: 'Contact',
-      accessorFn: (v) => [v.driverName, v.driverPhone].join(' '),
-      cell: ({ row }) => (
-        <div>
-          {row.original.driverName || 'Unassigned'}
-          <div className="text-xs text-subtle">{row.original.driverPhone}</div>
-        </div>
-      ),
-    },
-    {
-      id: 'pair',
-      header: 'Beacon',
-      cell: ({ row }) => (
-        <PairPhone
-          onChange={onRefresh}
-          key={row.original.vehicleId}
-          id={row.original.vehicleId}
-          paired={row.original.paired}
-        />
-      ),
-    },
-    {
-      accessorKey: 'status',
-      header: 'Status',
-      cell: ({ row }) => (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleToggleStatus(row.original);
-          }}
-          className={`px-2.5 py-0.5 rounded-full text-xs font-bold cursor-pointer ${
-            row.original.status === 'active'
-              ? 'bg-emerald-100 text-emerald-800'
-              : 'bg-elevated text-subtle'
-          }`}
-        >
-          {row.original.status === 'active' ? 'Active' : 'Inactive'}
-        </button>
-      ),
-    },
-    {
-      accessorKey: 'createdAt',
-      header: 'Registered',
-      cell: ({ row }) => (
-        <span className="text-xs text-subtle">{row.original.createdAt.slice(0, 10)}</span>
-      ),
-    },
-  ];
+  const iconIds = useMemo(
+    () => Array.from(new Set(scopedVehicles.map((v) => v.iconId || 'truck'))),
+    [scopedVehicles]
+  );
+
+  const filteredVehicles = useMemo(() => {
+    const base = groups[filter];
+    if (iconFilter === 'all') return base;
+    return base.filter((v) => (v.iconId || 'truck') === iconFilter);
+  }, [groups, filter, iconFilter]);
+
+  const handleBulkAssignIcon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedVehicleIds.length || !bulkIconId) return;
+    setSaving(true);
+    try {
+      for (const vid of selectedVehicleIds) {
+        const res = await apiFetch(`${API_BASE}/v1/vehicles/${encodeURIComponent(vid)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ iconId: bulkIconId }),
+        });
+        if (!res.ok) throw new Error();
+      }
+      const count = selectedVehicleIds.length;
+      setRowSelection({});
+      setShowBulkIcon(false);
+      onMessage(`Assigned icon to ${count} tracker(s).`);
+      await onRefresh();
+    } catch {
+      onMessage('Unable to update icon for some selected trackers.', true);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="management-page flex flex-col min-w-0">
@@ -265,23 +262,6 @@ export function TrackersManagementSection({
             Register devices, manage pairing and assign trackers to fleets.
           </p>
         </div>
-        <select
-          aria-label="Filter by fleet"
-          className="max-w-full border border-line bg-surface rounded-xl px-3 py-2 text-sm font-semibold"
-          value={selectedUserId}
-          onChange={(event) => {
-            setSelectedUserId(event.target.value);
-            setRowSelection({});
-            setFilter(0);
-          }}
-        >
-          <option value="all">All fleets ({fleets.length})</option>
-          {fleets.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.fleetName} (@{f.username}) &middot; {f.license.usedVehicles}/{f.license.maxVehicles}
-            </option>
-          ))}
-        </select>{' '}
         <button
           type="button"
           disabled={!fleets.length}
@@ -300,43 +280,81 @@ export function TrackersManagementSection({
           toggle={() => handleToggleStatus(details)}
         />
       )}
-      <StatusFilters
-        active={filter}
-        onChange={(index) => {
-          setFilter(index);
-          setRowSelection({});
-        }}
-        items={[
-          { label: 'All trackers', count: groups[0].length, icon: Radio, hint: 'Registered trackers' },
-          { label: 'Paired', count: groups[1].length, icon: Smartphone, hint: 'Active with a phone' },
-          {
-            label: 'Needs pairing',
-            count: groups[2].length,
-            icon: Unplug,
-            hint: 'Active without a phone',
-          },
-          { label: 'Inactive', count: groups[3].length, icon: PauseCircle, hint: 'Tracking disabled' },
-        ]}
-      />
-      <DataTable
+      <CommonTrackersTable
         initialPageSize={25}
         preferenceKey="gy.registry.admin"
         title={selectedFleetUser?.fleetName || 'Tracker registry'}
-        data={groups[filter]}
-        refresh={onRefresh}
+        vehicles={filteredVehicles}
+        filters={
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter tracker status"
+              className="table-tool"
+              value={filter}
+              onChange={(e) => {
+                setFilter(Number(e.target.value));
+                setRowSelection({});
+              }}
+            >
+              <option value={0}>All statuses ({groups[0].length})</option>
+              <option value={1}>Paired ({groups[1].length})</option>
+              <option value={2}>Needs pairing ({groups[2].length})</option>
+              <option value={3}>Inactive ({groups[3].length})</option>
+            </select>
+            <select
+              aria-label="Filter by fleet"
+              className="table-tool"
+              value={selectedUserId}
+              onChange={(event) => {
+                setSelectedUserId(event.target.value);
+                setRowSelection({});
+                setFilter(0);
+              }}
+            >
+              <option value="all">All fleets ({fleets.length})</option>
+              {fleets.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.fleetName} (@{f.username}) &middot; {f.license.usedVehicles}/{f.license.maxVehicles}
+                </option>
+              ))}
+            </select>
+            {iconIds.length > 1 && (
+              <select
+                aria-label="Filter tracker icon type"
+                className="table-tool"
+                value={iconFilter}
+                onChange={(e) => {
+                  setIconFilter(e.target.value);
+                  setRowSelection({});
+                }}
+              >
+                <option value="all">All icon types</option>
+                {iconIds.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </select>
+            )}
+            {(filter > 0 || selectedUserId !== 'all' || iconFilter !== 'all') && (
+              <button
+                type="button"
+                className="ink"
+                onClick={() => {
+                  setFilter(0);
+                  setSelectedUserId('all');
+                  setIconFilter('all');
+                  setRowSelection({});
+                }}
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
+        }
+        onRefresh={onRefresh}
         onRowClick={(v) => setDetails(v)}
-        exportRow={(v) => ({
-          Name: v.registrationNumber,
-          Label: v.vehicleLabel,
-          Tracker: v.vehicleId,
-          Fleet: v.fleetName,
-          Contact: v.driverName,
-          Paired: v.paired ? 'Yes' : 'No',
-          Status: v.status,
-          Registered: v.createdAt.slice(0, 10),
-        })}
-        columns={trackerColumns}
-        getRowId={(v) => v.vehicleId}
+        onToggleStatus={handleToggleStatus}
         searchPlaceholder={`${t('SEARCH', 'Search')} name, label, fleet or contact...`}
         selectable
         rowSelection={rowSelection}
@@ -348,6 +366,17 @@ export function TrackersManagementSection({
           <>
             {selectedVehicleIds.length > 0 && (
               <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkIconId(trackerIcons[0]?.id || 'truck');
+                    setShowBulkIcon(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-line bg-surface hover:bg-elevated text-ink uppercase cursor-pointer"
+                >
+                  <Shapes className="w-3.5 h-3.5" />
+                  <span>Assign Icon</span>
+                </button>
                 <button
                   type="button"
                   disabled={!selectedVehicleIds.length}
@@ -388,6 +417,70 @@ export function TrackersManagementSection({
         />
       )}
       {/* Move Tracker Modal */}
+      {showBulkIcon && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleBulkAssignIcon}
+            className="bg-surface border border-line rounded-2xl w-full max-w-md p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-ink">
+                Assign Icon to {selectedVehicleIds.length} Tracker(s)
+              </h3>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setShowBulkIcon(false)}
+                className="p-1 rounded-lg text-subtle hover:text-ink cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2 max-h-64 overflow-y-auto p-0.5">
+              {trackerIcons.map((item) => {
+                const active = bulkIconId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setBulkIconId(item.id)}
+                    className={`flex flex-col items-center gap-1.5 p-2.5 rounded-xl border text-xs font-medium cursor-pointer ${
+                      active
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-line text-subtle hover:text-ink'
+                    }`}
+                  >
+                    <ManagedIconGlyph icon={item} size={22} />
+                    <span className="truncate w-full text-center">{item.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setShowBulkIcon(false)}
+                className="px-4 py-2 rounded-xl border border-line text-xs font-semibold text-ink cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {saving ? 'Assigning...' : 'Apply Icon'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {showMove && (
         <div
           role="dialog"

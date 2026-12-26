@@ -1,7 +1,21 @@
 import { activateAccount, preferenceId } from './preferences';
 import type { AuthUser } from '@shared/types';
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const configuredApi = process.env.NEXT_PUBLIC_API_URL;
+export const API_BASE =
+  configuredApi === 'same-origin'
+    ? ''
+    : (configuredApi || 'http://localhost:4000').replace(/\/$/, '');
+
+export function wsBaseUrl(): string {
+  const configuredWs = process.env.NEXT_PUBLIC_WS_URL || process.env.NEXT_PUBLIC_WS_HOST;
+  if (configuredWs) {
+    const clean = configuredWs.trim().replace(/\/$/, '');
+    return clean.startsWith('http') || clean.startsWith('ws') ? clean : `https://${clean}`;
+  }
+  if (API_BASE) return API_BASE;
+  return typeof window !== 'undefined' ? window.location.origin : '';
+}
 
 export async function apiFetch(url: string, init?: RequestInit) {
   const res = await fetch(url, { ...init, credentials: 'include', cache: 'no-store' });

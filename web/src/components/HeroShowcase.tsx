@@ -68,7 +68,7 @@ export function HeroShowcase() {
     if (!playing) return;
     const timer = setInterval(() => {
       setActive((prev) => (prev + 1) % SLIDES.length);
-    }, 5200);
+    }, 4000);
     return () => clearInterval(timer);
   }, [playing]);
 
@@ -83,7 +83,7 @@ export function HeroShowcase() {
             key={slide.id}
             src={slide.image}
             alt={slide.title}
-            className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ${
+            className={`absolute inset-0 w-full h-full object-cover transition-all duration-400 ${
               idx === active ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03] pointer-events-none'
             }`}
           />

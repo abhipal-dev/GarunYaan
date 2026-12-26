@@ -6,13 +6,11 @@ import { FleetWorkspace } from '@/components/FleetWorkspace';
 import { TrackerForm } from '@/components/TrackerForm';
 import { PairPhone } from '@/components/PairPhone';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { Plus, AlertTriangle } from 'lucide-react';
 import { TrackerDetails } from '@/components/TrackerDetails';
-import { DataTable } from '@/components/ui/DataTable';
-import { apiFetch, currentUser } from '@/lib/session';
+import { CommonTrackersTable } from '@/components/CommonTrackersTable';
+import { API_BASE, apiFetch, currentUser } from '@/lib/session';
 import type { AuthUser, LicensedVehicle } from '@shared/types';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export default function FleetPortalPage() {
   const [loading, setLoading] = useState(true);
@@ -32,7 +30,16 @@ export default function FleetPortalPage() {
       ['root', 'admin'].includes(storedUser.role) &&
       !['#phone', '#preview'].includes(location.hash)
     ) {
-      const destination = ['#users', '#trackers', '#overview', '#languages'].includes(location.hash)
+      const destination = [
+        '#users',
+        '#trackers',
+        '#overview',
+        '#languages',
+        '#icons',
+        '#settings',
+        '#reports',
+        '#history',
+      ].includes(location.hash)
         ? location.hash
         : '#home';
       location.replace('/' + storedUser.role + location.search + destination);
@@ -140,44 +147,17 @@ export default function FleetPortalPage() {
               close={() => setDetails(null)}
             />
           )}
-          <DataTable<LicensedVehicle>
-            onRowClick={setDetails}
+          <CommonTrackersTable
             title="Registered trackers"
             preferenceKey="gy.registry.table"
             searchPlaceholder="Search trackers"
-            data={vehicles}
-            getRowId={(v) => v.vehicleId}
-            columns={[
-              { header: 'Tracker', accessorKey: 'registrationNumber' },
-              { header: 'Device label', accessorKey: 'vehicleLabel' },
-              { header: 'Tracker ID', accessorKey: 'vehicleId' },
-              {
-                header: 'Phone pairing',
-                accessorKey: 'paired',
-                cell: ({ row: { original: v } }) => (
-                  <PairPhone onChange={loadVehicles} id={v.vehicleId} paired={v.paired} />
-                ),
-              },
-              {
-                header: 'Actions',
-                cell: ({ row: { original: v } }) => (
-                  <>
-                    <button className="text-primary me-3" onClick={() => setForm(v)}>
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={'Remove ' + v.registrationNumber}
-                      title="Release tracker license"
-                      onClick={() => handleRemoveVehicle(v.vehicleId)}
-                      className="p-2 rounded-lg text-subtle hover:text-rose-700 hover:bg-rose-50"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </>
-                ),
-              },
-            ]}
+            vehicles={vehicles}
+            columns={['vehicle', 'pair', 'actions']}
+            features={['search', 'columns', 'pagination', 'sort', 'refresh', 'export']}
+            onRowClick={setDetails}
+            onRefresh={loadVehicles}
+            onEdit={(v) => setForm(v)}
+            onRemove={(v) => handleRemoveVehicle(v.vehicleId)}
           />
         </section>
       )}

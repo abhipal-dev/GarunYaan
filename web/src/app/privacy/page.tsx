@@ -32,7 +32,7 @@ export default function PrivacyPage() {
             The local demo keeps up to 2,000 route points per vehicle. The phone queues unsent positions
             in SQLite. Forgetting the vehicle clears local fixes. For account deletion or privacy
             questions, contact{' '}
-            <a href="mailto:abhipal85350@gmail.com" className="text-[#EA580C] underline">
+            <a href="mailto:abhipal85350@gmail.com" className="text-primary underline">
               abhipal85350@gmail.com
             </a>
             .

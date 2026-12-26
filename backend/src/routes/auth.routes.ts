@@ -1,12 +1,36 @@
 import type { FastifyInstance } from 'fastify';
-import { loginSchema, resetPasswordSchema, signupSchema } from '../schemas/auth.schema.js';
+import {
+  changePasswordSchema,
+  loginSchema,
+  resetPasswordSchema,
+  signupSchema,
+  updateProfileSchema,
+} from '../schemas/auth.schema.js';
 import { authStore } from '../services/authStore.js';
+
+function sessionCookieHeader(token: string, request: { protocol: string }): string {
+  const https = process.env.NODE_ENV === 'production' || request.protocol === 'https';
+  const sameSite = process.env.GY_CROSS_SITE === 'true' && https ? 'None' : 'Strict';
+  return (
+    'gy=' +
+    token +
+    '; HttpOnly; SameSite=' +
+    sameSite +
+    '; Path=/; Max-Age=86400' +
+    (https ? '; Secure' : '')
+  );
+}
 
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   const failures = new Map<string, { count: number; until: number }>();
   app.post('/v1/auth/logout', async (request, reply) => {
     authStore.logout(request.headers.authorization?.slice(7) || '');
-    reply.header('Set-Cookie', 'gy=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+    const https = process.env.NODE_ENV === 'production' || request.protocol === 'https';
+    const sameSite = process.env.GY_CROSS_SITE === 'true' && https ? 'None' : 'Strict';
+    reply.header(
+      'Set-Cookie',
+      'gy=; HttpOnly; SameSite=' + sameSite + '; Path=/; Max-Age=0' + (https ? '; Secure' : '')
+    );
     return { ok: true };
   });
 
@@ -23,7 +47,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const browser = Boolean(request.headers.origin);
-    if (browser) reply.header('Set-Cookie', 'gy=' + result.token + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400' + (request.protocol === 'https' ? '; Secure' : ''));
+    if (browser) reply.header('Set-Cookie', sessionCookieHeader(result.token, request));
     return reply.status(201).send({
       token: browser ? undefined : result.token,
       user: result.user,
@@ -48,7 +72,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const browser = Boolean(request.headers.origin);
-    if (browser) reply.header('Set-Cookie', 'gy=' + result.token + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400' + (request.protocol === 'https' ? '; Secure' : ''));
+    if (browser) reply.header('Set-Cookie', sessionCookieHeader(result.token, request));
     return reply.status(200).send({
       token: browser ? undefined : result.token,
       user: result.user,
@@ -56,6 +80,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/v1/auth/reset-password', async (request, reply) => {
+    if (process.env.NODE_ENV === 'production') return reply.code(403).send({ error: 'Contact your administrator' });
     const parsed = resetPasswordSchema.safeParse(request.body);
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0]?.message || 'Invalid reset fields';
@@ -77,5 +102,55 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(401).send({ error: 'Unauthorized' });
     }
     return reply.status(200).send({ user });
+  });
+
+  app.get('/v1/auth/ws-ticket', async (request, reply) => {
+    const authHeader = request.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    const ticket = token ? authStore.createWsTicket(token) : null;
+    if (!ticket) {
+      return reply.status(401).send({ error: 'Unauthorized' });
+    }
+    return reply.status(200).send({ ticket });
+  });
+
+  app.patch('/v1/auth/me', async (request, reply) => {
+    const authHeader = request.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    const actor = authStore.getUserFromToken(token);
+    if (!actor) {
+      return reply.status(401).send({ error: 'Unauthorized' });
+    }
+
+    const parsed = updateProfileSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(422).send({ error: parsed.error.issues[0]?.message || 'Invalid profile fields' });
+    }
+
+    const res = authStore.updateProfile(actor.id, parsed.data);
+    if (!res.ok) {
+      return reply.status(res.statusCode).send({ error: res.error });
+    }
+    return reply.status(200).send({ user: res.user });
+  });
+
+  app.post('/v1/auth/change-password', async (request, reply) => {
+    const authHeader = request.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    const actor = authStore.getUserFromToken(token);
+    if (!actor) {
+      return reply.status(401).send({ error: 'Unauthorized' });
+    }
+
+    const parsed = changePasswordSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(422).send({ error: parsed.error.issues[0]?.message || 'Invalid password fields' });
+    }
+
+    const res = authStore.changePassword(actor.id, parsed.data.currentPassword, parsed.data.newPassword);
+    if (!res.ok) {
+      return reply.status(res.statusCode).send({ error: res.error });
+    }
+    return reply.status(200).send({ status: 'ok', message: 'Password updated successfully.' });
   });
 }

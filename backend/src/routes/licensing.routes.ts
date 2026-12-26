@@ -11,6 +11,7 @@ import {
   updateLicenseSchema,
 } from '../schemas/auth.schema.js';
 import { authStore } from '../services/authStore.js';
+import { auditStore } from '../services/auditStore.js';
 
 function getAuthenticatedActor(request: FastifyRequest): AuthUser | null {
   const authHeader = request.headers.authorization || '';
@@ -46,6 +47,12 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
     if (!res.ok) {
       return reply.status(res.statusCode).send({ error: res.error });
     }
+    auditStore.record({
+      actor: actor.username,
+      action: 'Admin created',
+      target: `@${res.admin.username}`,
+      details: `${res.admin.fleetName} (${res.admin.license.maxVehicles} vehicles)`,
+    });
     return reply.status(201).send({ admin: res.admin });
   });
 
@@ -63,6 +70,12 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
     if (!res.ok) {
       return reply.status(res.statusCode).send({ error: res.error });
     }
+    auditStore.record({
+      actor: actor.username,
+      action: 'License updated',
+      target: `@${res.user.username}`,
+      details: `${res.user.status} · ${res.user.license.maxVehicles} vehicles`,
+    });
     return reply.status(200).send({ user: res.user });
   });
 
@@ -92,6 +105,12 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
     if (!res.ok) {
       return reply.status(res.statusCode).send({ error: res.error });
     }
+    auditStore.record({
+      actor: actor.username,
+      action: 'Fleet user created',
+      target: `@${res.fleetUser.username}`,
+      details: res.fleetUser.fleetName,
+    });
     return reply.status(201).send({ fleetUser: res.fleetUser });
   });
 
@@ -116,12 +135,18 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
     if (!res.ok) {
       return reply.status(res.statusCode).send({ error: res.error });
     }
+    auditStore.record({
+      actor: actor.username,
+      action: 'Tracker added',
+      target: res.vehicle.registrationNumber,
+      details: `${res.vehicle.vehicleLabel} (${res.vehicle.fleetName})`,
+    });
     return reply.status(201).send({ vehicle: res.vehicle });
   });
 
   app.patch<{
     Params: { vehicleId: string };
-    Body: { status?: 'active' | 'inactive'; vehicleLabel?: string; driverName?: string };
+    Body: { status?: 'active' | 'inactive'; vehicleLabel?: string; driverName?: string; iconId?: string };
   }>('/v1/vehicles/:vehicleId', async (request, reply) => {
     const actor = getAuthenticatedActor(request);
     if (!actor) return reply.status(401).send({ error: 'Unauthorized' });
@@ -130,6 +155,12 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
     if (!res.ok) {
       return reply.status(res.statusCode).send({ error: res.error });
     }
+    auditStore.record({
+      actor: actor.username,
+      action: 'Tracker updated',
+      target: res.vehicle.registrationNumber,
+      details: Object.keys(request.body || {}).join(', ') || 'updated',
+    });
     return reply.status(200).send({ vehicle: res.vehicle });
   });
 
@@ -155,6 +186,12 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
 
     const res = authStore.createSubUserWizard(actor, parsed.data);
     if (!res.ok) return reply.status(res.statusCode).send({ error: res.error });
+    auditStore.record({
+      actor: actor.username,
+      action: 'User created',
+      target: `@${res.user.username}`,
+      details: `${res.user.role} · ${res.user.fleetName}`,
+    });
     return reply.status(201).send({ user: res.user });
   });
 
@@ -169,6 +206,12 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
 
     const res = authStore.updateSubUserWizard(actor, request.params.userId, parsed.data);
     if (!res.ok) return reply.status(res.statusCode).send({ error: res.error });
+    auditStore.record({
+      actor: actor.username,
+      action: 'User updated',
+      target: `@${res.user.username}`,
+      details: Object.keys(parsed.data).join(', ') || res.user.status,
+    });
     return reply.status(200).send({ user: res.user });
   });
 
@@ -183,6 +226,11 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
 
     const res = authStore.removeSubUsers(actor, parsed.data.userIds);
     if (!res.ok) return reply.status(res.statusCode).send({ error: res.error });
+    auditStore.record({
+      actor: actor.username,
+      action: 'Users deleted',
+      target: `${parsed.data.userIds.length} account(s)`,
+    });
     return reply.status(200).send({ status: 'removed' });
   });
 
@@ -197,6 +245,12 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
 
     const res = authStore.moveVehicles(actor, parsed.data.vehicleIds, parsed.data.targetFleetId);
     if (!res.ok) return reply.status(res.statusCode).send({ error: res.error });
+    auditStore.record({
+      actor: actor.username,
+      action: 'Trackers moved',
+      target: `${res.moved} tracker(s)`,
+      details: `Fleet ${parsed.data.targetFleetId}`,
+    });
     return reply.status(200).send({ moved: res.moved });
   });
 
@@ -208,6 +262,11 @@ export async function registerLicensingRoutes(app: FastifyInstance): Promise<voi
     if (!res.ok) {
       return reply.status(res.statusCode).send({ error: res.error });
     }
+    auditStore.record({
+      actor: actor.username,
+      action: 'Tracker deleted',
+      target: request.params.vehicleId,
+    });
     return reply.status(200).send({ status: 'removed' });
   });
 }

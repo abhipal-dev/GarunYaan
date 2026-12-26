@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: garunyaan-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: .
+    buildCommand: cd backend && npm ci && npm run build
+    startCommand: cd backend && npm run start
+    healthCheckPath: /v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: GY_CROSS_SITE
+        value: "true"
+      - key: GY_ROOT_PASSWORD
+        generateValue: true
+      - key: GY_PUBLIC_HOST
+        fromService:
+          type: web
+          name: garunyaan-web
+          property: host
+      - key: DATABASE_URL
+        sync: false
+
+  - type: web
+    name: garunyaan-web
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: .
+    buildCommand: cd web && npm ci && npm run build
+    startCommand: cd web && npm run start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: NEXT_PUBLIC_API_URL
+        value: same-origin
+      - key: BACKEND_INTERNAL_HOST
+        fromService:
+          type: web
+          name: garunyaan-api
+          property: host
+      - key: NEXT_PUBLIC_WS_HOST
+        fromService:
+          type: web
+          name: garunyaan-api
+          property: host

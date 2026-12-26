@@ -7,10 +7,8 @@ import { useRouter } from 'next/navigation';
 import { AccountLayout } from '@/components/AccountLayout';
 import { Eye, EyeOff } from 'lucide-react';
 import { CountryPhoneField } from '@/components/CountryPhoneField';
-import { apiFetch } from '@/lib/session';
+import { API_BASE, apiFetch } from '@/lib/session';
 import type { AuthResponse } from '@shared/types';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export default function SignupPage() {
   const router = useRouter();

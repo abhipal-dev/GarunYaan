@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CalendarClock,
   KeyRound,
@@ -9,10 +9,23 @@ import {
   Radio,
   ShieldCheck,
   RadioTower,
+  AlertTriangle,
+  Activity,
+  Wifi,
 } from 'lucide-react';
-import type { AuthUser, LicensedVehicle, TranslationEntry } from '@shared/types';
+import type { AuditLogEntry, AuthUser, LicensedVehicle, TranslationEntry } from '@shared/types';
+import { API_BASE, apiFetch } from '@/lib/session';
+import { useLiveVehicles } from '@/lib/useLiveVehicles';
 
-export type ConsoleSection = 'overview' | 'users' | 'trackers' | 'languages';
+export type ConsoleSection =
+  | 'overview'
+  | 'users'
+  | 'trackers'
+  | 'languages'
+  | 'icons'
+  | 'settings'
+  | 'reports'
+  | 'history';
 
 interface OverviewSectionProps {
   admins: AuthUser[];
@@ -32,6 +45,22 @@ export function OverviewSection({
   t,
   owner,
 }: OverviewSectionProps) {
+  const { live } = useLiveVehicles(Boolean(owner));
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch(`${API_BASE}/v1/audit-logs?limit=8`)
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = await res.json();
+        if (active && Array.isArray(json.logs)) setAuditLogs(json.logs);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [vehicles.length, admins.length, fleets.length]);
   const accounts = [...admins, ...fleets];
   const active = vehicles.filter((v) => v.status === 'active');
   const paired = active.filter((v) => v.paired).length;
@@ -51,105 +80,399 @@ export function OverviewSection({
       { title: 'User slots', used: owner.license.usedUsers, total: owner.license.maxUsers },
       { title: 'Tracker licenses', used: owner.license.usedVehicles, total: owner.license.maxVehicles },
     ];
+    const atCapacity = fleets.filter((f) => f.license.usedVehicles >= f.license.maxVehicles);
+    const restricted = accounts.filter(
+      (u) => u.status === 'suspended' || (u.expiresAt && Date.parse(u.expiresAt) <= Date.now())
+    );
+    const ownerDaysLeft = owner.expiresAt
+      ? Math.ceil((Date.parse(owner.expiresAt) - Date.now()) / 86400000)
+      : null;
+    const ownerQuotaPct = owner.license.maxVehicles
+      ? Math.round((100 * owner.license.usedVehicles) / owner.license.maxVehicles)
+      : 0;
+    const isQuotaWarning = ownerQuotaPct >= 85;
+    const isExpiryWarning = ownerDaysLeft !== null && ownerDaysLeft <= 14;
+    const showWarningBanner = isQuotaWarning || isExpiryWarning;
+
+    const liveByVehicleId = new Map(live.map((item) => [item.vehicleId, item]));
+    const nowMs = Date.now();
+    let onlineCount = 0;
+    let idleCount = 0;
+    let offlineCount = 0;
+    for (const v of vehicles) {
+      const state = liveByVehicleId.get(v.vehicleId);
+      const seenMs = state?.lastSeenAt ? Date.parse(state.lastSeenAt) : NaN;
+      if (!Number.isFinite(seenMs)) {
+        offlineCount++;
+      } else {
+        const ageMs = nowMs - seenMs;
+        if (ageMs < 5 * 60 * 1000) onlineCount++;
+        else if (ageMs < 24 * 60 * 60 * 1000) idleCount++;
+        else offlineCount++;
+      }
+    }
+
+    const attention = [
+      ['Renewals within 14 days', upcoming.length, 'users', 'renew'],
+      ['Fleets at capacity', atCapacity.length, 'users', 'full'],
+      ['Trackers awaiting pairing', pending, 'trackers', 'pending'],
+      ['Suspended or expired', restricted.length, 'users', 'restricted'],
+    ] as const;
+
     return (
-      <section className="admin-summary grid gap-3 sm:grid-cols-2 xl:grid-cols-3 text-xs">
-        <article className="panel space-y-3">
-          <h2>Account capacity</h2>
-          {capacity.map((row) => (
-            <div key={row.title}>
-              <div className="flex justify-between mb-2">
-                <span>{row.title}</span>
-                <b>
-                  {row.used} / {row.total}
-                </b>
-              </div>
-              <div className="bg-elevated h-1.5 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-primary rounded-full"
-                  style={{ width: Math.min(100, (100 * row.used) / (row.total || 1)) + '%' }}
-                />
-              </div>
+      <section className="space-y-4">
+        {showWarningBanner && (
+          <div
+            role="alert"
+            className="rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-medium"
+            style={{
+              borderColor:
+                ownerQuotaPct >= 100 || (ownerDaysLeft !== null && ownerDaysLeft <= 0)
+                  ? 'var(--danger, #dc2626)'
+                  : 'var(--warning, #d97706)',
+              backgroundColor:
+                ownerQuotaPct >= 100 || (ownerDaysLeft !== null && ownerDaysLeft <= 0)
+                  ? 'color-mix(in srgb, var(--danger, #dc2626) 10%, var(--surface))'
+                  : 'color-mix(in srgb, var(--warning, #d97706) 10%, var(--surface))',
+            }}
+          >
+            <div className="flex items-center gap-2.5">
+              <AlertTriangle
+                size={17}
+                style={{
+                  color:
+                    ownerQuotaPct >= 100 || (ownerDaysLeft !== null && ownerDaysLeft <= 0)
+                      ? 'var(--danger, #dc2626)'
+                      : 'var(--warning, #d97706)',
+                }}
+              />
+              <span>
+                {isExpiryWarning &&
+                  (ownerDaysLeft !== null && ownerDaysLeft <= 0
+                    ? 'Your account license has expired. '
+                    : `Your account license expires in ${ownerDaysLeft} day${ownerDaysLeft === 1 ? '' : 's'}. `)}
+                {isQuotaWarning &&
+                  `Tracker quota is at ${ownerQuotaPct}% (${owner.license.usedVehicles}/${owner.license.maxVehicles} used).`}
+              </span>
             </div>
-          ))}
-          <button className="text-primary font-medium" onClick={() => onNavigate('users')}>
-            {fleets.length} {fleets.length === 1 ? 'fleet account' : 'fleet accounts'} ·{' '}
-            {upcoming.length} expiring soon →
-          </button>
-        </article>
-        <article className="panel space-y-3">
-          <h2>Phone pairing</h2>
-          <div className="flex gap-4 items-center">
-            <div
-              className="size-20 rounded-full p-2 shrink-0"
-              style={{
-                background:
-                  'conic-gradient(var(--success) ' +
-                  (100 * paired) / (active.length || 1) +
-                  '%, var(--elevated) 0)',
-              }}
+            <button
+              type="button"
+              onClick={() => onNavigate('users', 'renew')}
+              className="px-3 py-1.5 rounded-lg bg-surface border border-line font-semibold text-ink hover:border-primary cursor-pointer"
             >
-              <div className="grid place-items-center bg-surface rounded-full size-full font-bold text-sm">
-                {active.length ? Math.round((100 * paired) / active.length) + '%' : '—'}
-              </div>
+              Review licenses
+            </button>
+          </div>
+        )}
+        {/* Account Header & Quick Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-bold">{owner.fleetName || owner.fullName || 'Account summary'}</h1>
+              {owner.planTier && <span className="chip capitalize">{owner.planTier}</span>}
+              <span
+                className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                  owner.status === 'active'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {owner.status === 'active' ? 'Active' : 'Suspended'}
+              </span>
             </div>
-            <dl className="grow space-y-2">
-              {[
-                ['Paired', paired],
-                ['Awaiting pairing', pending],
-                ['Inactive', inactive],
-              ].map(([name, value]) => (
-                <div className="flex justify-between" key={name}>
-                  <dt className="text-subtle">{name}</dt>
-                  <dd className="font-semibold">{value}</dd>
+            <p className="text-sm text-subtle mt-1">
+              @{owner.username} &middot;{' '}
+              {ownerDaysLeft === null
+                ? 'No license expiry'
+                : ownerDaysLeft <= 0
+                ? 'License expired'
+                : `License renews in ${ownerDaysLeft} day${ownerDaysLeft === 1 ? '' : 's'}`}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className="quiet" onClick={() => onNavigate('users', 'add')}>
+              + Create user
+            </button>
+            <button
+              className="primary"
+              disabled={!fleets.length}
+              onClick={() => onNavigate('trackers', 'add')}
+            >
+              Add tracker <ArrowUpRight size={16} />
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Summary Metrics */}
+        <div className="portal-counts overview-counts">
+          {[
+            {
+              title: 'Fleet accounts',
+              value: fleets.length,
+              note: `${fleets.filter((f) => f.status === 'active').length} active`,
+              Icon: Building2,
+              action: 'users' as const,
+              scope: 'fleet',
+            },
+            {
+              title: 'Registered trackers',
+              value: vehicles.length,
+              note: `${active.length} active`,
+              Icon: RadioTower,
+              action: 'trackers' as const,
+              scope: 'all',
+            },
+            {
+              title: 'Paired trackers',
+              value: paired,
+              note: `${pending} awaiting pairing`,
+              Icon: Radio,
+              action: 'trackers' as const,
+              scope: 'paired',
+            },
+            {
+              title: 'Available user slots',
+              value: Math.max(0, owner.license.maxUsers - owner.license.usedUsers),
+              note: `${owner.license.usedUsers}/${owner.license.maxUsers} used`,
+              Icon: ShieldCheck,
+              action: 'users' as const,
+              scope: 'available',
+            },
+            {
+              title: 'Free tracker licenses',
+              value: Math.max(0, owner.license.maxVehicles - owner.license.usedVehicles),
+              note: `${owner.license.usedVehicles}/${owner.license.maxVehicles} used`,
+              Icon: KeyRound,
+              action: 'users' as const,
+              scope: 'available',
+            },
+            {
+              title: 'Expiring soon',
+              value: upcoming.length,
+              note: 'Within 14 days',
+              Icon: CalendarClock,
+              action: 'users' as const,
+              scope: 'renew',
+            },
+          ].map(({ title, value, note, Icon, action, scope }) => (
+            <button
+              key={title}
+              onClick={() => onNavigate(action, scope)}
+              className="panel text-start hover:border-primary"
+            >
+              <span className="flex justify-between items-center gap-2 text-sm text-subtle font-medium">
+                {title}
+                <Icon className="text-primary hidden sm:block" size={20} />
+              </span>
+              <strong className="block text-3xl my-2 tracking-tight">{value}</strong>
+              <small>{note}</small>
+            </button>
+          ))}
+        </div>
+
+        <section className="admin-summary grid gap-3 sm:grid-cols-2 xl:grid-cols-4 text-xs">
+          <article className="panel space-y-3">
+            <h2>Account capacity</h2>
+            {capacity.map((row) => (
+              <div key={row.title}>
+                <div className="flex justify-between mb-2">
+                  <span>{row.title}</span>
+                  <b>
+                    {row.used} / {row.total}
+                  </b>
                 </div>
-              ))}
-            </dl>
-          </div>
-          <button className="text-primary font-medium" onClick={() => onNavigate('trackers')}>
-            Manage {vehicles.length} trackers →
-          </button>
-        </article>
-        <article className="panel sm:col-span-2 xl:col-span-1 space-y-3">
-          <h2>Fleet utilization</h2>
-          <div className="flex gap-3 items-baseline">
-            <strong className="text-2xl tracking-tight">
-              {limit ? Math.round((100 * used) / limit) + '%' : '—'}
-            </strong>
-            <span className="text-subtle">{Math.max(limit - used, 0)} available licenses</span>
-          </div>
-          <div className="space-y-3 max-h-28 overflow-auto">
-            {[...fleets]
-              .sort((a, b) => b.license.usedVehicles - a.license.usedVehicles)
-              .map((f) => (
-                <div key={f.id} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
-                  <span className="truncate" title={f.fleetName}>
-                    {f.fleetName}
-                  </span>
-                  <div className="h-1.5 bg-elevated rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-primary rounded-full"
-                      style={{
-                        width:
-                          Math.min(
-                            100,
-                            (100 * f.license.usedVehicles) / Math.max(f.license.maxVehicles, 1)
-                          ) + '%',
-                      }}
-                    />
+                <div className="bg-elevated h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary rounded-full"
+                    style={{ width: Math.min(100, (100 * row.used) / (row.total || 1)) + '%' }}
+                  />
+                </div>
+              </div>
+            ))}
+            <button className="text-primary font-medium" onClick={() => onNavigate('users')}>
+              Manage {fleets.length} {fleets.length === 1 ? 'fleet account' : 'fleet accounts'} →
+            </button>
+          </article>
+
+          <article className="panel space-y-3">
+            <h2>Phone pairing</h2>
+            <div className="flex gap-4 items-center">
+              <div
+                className="size-20 rounded-full p-2 shrink-0"
+                style={{
+                  background:
+                    'conic-gradient(var(--success) ' +
+                    (100 * paired) / (active.length || 1) +
+                    '%, var(--elevated) 0)',
+                }}
+              >
+                <div className="grid place-items-center bg-surface rounded-full size-full font-bold text-sm">
+                  {active.length ? Math.round((100 * paired) / active.length) + '%' : '—'}
+                </div>
+              </div>
+              <dl className="grow space-y-2">
+                {[
+                  ['Paired', paired],
+                  ['Awaiting pairing', pending],
+                  ['Inactive', inactive],
+                ].map(([name, value]) => (
+                  <div className="flex justify-between" key={name}>
+                    <dt className="text-subtle">{name}</dt>
+                    <dd className="font-semibold">{value}</dd>
                   </div>
-                  <span>
-                    {f.license.usedVehicles} / {f.license.maxVehicles} ·{' '}
-                    {f.license.maxVehicles
-                      ? Math.round((100 * f.license.usedVehicles) / f.license.maxVehicles) + '%'
-                      : '—'}
-                  </span>
-                </div>
+                ))}
+              </dl>
+            </div>
+            <button className="text-primary font-medium" onClick={() => onNavigate('trackers')}>
+              Manage {vehicles.length} trackers →
+            </button>
+          </article>
+
+          <article className="panel space-y-3">
+            <h2>Fleet utilization</h2>
+            <div className="flex gap-3 items-baseline">
+              <strong className="text-2xl tracking-tight">
+                {limit ? Math.round((100 * used) / limit) + '%' : '—'}
+              </strong>
+              <span className="text-subtle">{Math.max(limit - used, 0)} available licenses</span>
+            </div>
+            <div className="space-y-3 max-h-28 overflow-auto">
+              {[...fleets]
+                .sort((a, b) => b.license.usedVehicles - a.license.usedVehicles)
+                .map((f) => {
+                  const pct = f.license.maxVehicles
+                    ? (100 * f.license.usedVehicles) / f.license.maxVehicles
+                    : 0;
+                  const barColor =
+                    pct >= 100
+                      ? 'var(--danger, #dc2626)'
+                      : pct >= 85
+                      ? 'var(--warning, #d97706)'
+                      : 'var(--primary)';
+                  return (
+                    <div key={f.id} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+                      <span className="truncate" title={f.fleetName}>
+                        {f.fleetName}
+                      </span>
+                      <div className="h-1.5 bg-elevated rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: Math.min(100, pct) + '%',
+                            backgroundColor: barColor,
+                          }}
+                        />
+                      </div>
+                      <span
+                        style={{
+                          color:
+                            pct >= 100
+                              ? 'var(--danger, #dc2626)'
+                              : pct >= 85
+                              ? 'var(--warning, #d97706)'
+                              : undefined,
+                        }}
+                      >
+                        {f.license.usedVehicles} / {f.license.maxVehicles} ·{' '}
+                        {f.license.maxVehicles ? Math.round(pct) + '%' : '—'}
+                      </span>
+                    </div>
+                  );
+                })}
+            </div>
+            <p className="text-subtle">
+              {used} of {limit} assigned licenses in use
+            </p>
+          </article>
+
+          <article className="panel space-y-2">
+            <h2>Needs attention</h2>
+            <div className="divide-y divide-line">
+              {attention.map(([label, count, section, scope]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => onNavigate(section, scope)}
+                  className="w-full py-2 flex items-center justify-between text-start hover:text-primary"
+                >
+                  <span className="text-subtle">{label}</span>
+                  <b className={count > 0 ? 'text-primary' : 'text-ink'}>{count}</b>
+                </button>
               ))}
-          </div>
-          <p className="text-subtle">
-            {used} of {limit} assigned licenses in use
-          </p>
-        </article>
+            </div>
+          </article>
+
+          <article className="panel space-y-2 sm:col-span-2 xl:col-span-2">
+            <h2 className="flex items-center gap-1.5">
+              <Wifi size={15} className="text-primary" /> Live connectivity
+            </h2>
+            <div className="divide-y divide-line">
+              {[
+                {
+                  label: 'Online (< 5 min)',
+                  count: onlineCount,
+                  dot: '#059669',
+                  scope: 'paired',
+                },
+                {
+                  label: 'Idle (< 24h)',
+                  count: idleCount,
+                  dot: 'var(--warning, #d97706)',
+                  scope: 'all',
+                },
+                {
+                  label: 'Offline / Stale (>= 24h or never)',
+                  count: offlineCount,
+                  dot: 'var(--danger, #dc2626)',
+                  scope: 'pending',
+                },
+              ].map((row) => (
+                <button
+                  key={row.label}
+                  type="button"
+                  onClick={() => onNavigate('trackers', row.scope)}
+                  className="w-full py-2 flex items-center justify-between text-start hover:text-primary cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 text-subtle">
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: row.dot }}
+                    />
+                    {row.label}
+                  </span>
+                  <b className="text-ink">{row.count}</b>
+                </button>
+              ))}
+            </div>
+          </article>
+
+          <article className="panel space-y-2 sm:col-span-2 xl:col-span-2">
+            <h2 className="flex items-center gap-1.5">
+              <Activity size={15} className="text-primary" /> Recent activity
+            </h2>
+            {auditLogs.length === 0 ? (
+              <p className="text-subtle py-2">No recent management actions recorded yet.</p>
+            ) : (
+              <div className="divide-y divide-line max-h-40 overflow-auto">
+                {auditLogs.slice(0, 8).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="py-1.5 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0 truncate">
+                      <span className="font-semibold text-ink">{entry.action}</span>{' '}
+                      <span className="text-primary">{entry.target}</span>
+                      {entry.details && <span className="text-subtle"> · {entry.details}</span>}
+                    </div>
+                    <span className="text-[11px] text-subtle shrink-0">
+                      @{entry.actor} · {new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </article>
+        </section>
       </section>
     );
   }

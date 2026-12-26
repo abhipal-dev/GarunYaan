@@ -1,10 +1,13 @@
+import { usePreferences } from './Preferences';
 import { useEffect, useState } from 'react';
 import {
   Menu,
   Route,
   Settings,
   ChartPie,
-  PanelLeft,
+  ChevronsLeft,
+  ChevronsRight,
+  X,
   LayoutGrid,
   RadioTower,
   Users,
@@ -12,6 +15,7 @@ import {
   ChartColumn,
   Smartphone,
   Play,
+  Shapes,
 } from 'lucide-react';
 import { useModalFocus } from './ui/Feedback';
 import type { AuthUser } from '@shared/types';
@@ -22,6 +26,7 @@ const icons = {
   map: LayoutGrid,
   overview: ChartPie,
   trackers: RadioTower,
+  icons: Shapes,
   users: Users,
   languages: Languages,
   phone: Smartphone,
@@ -62,9 +67,13 @@ export function PortalRail({
   }, [key]);
   const expanded = mobile ? drawer : open;
   const items = workspaceModules(user, t);
+  const { prefs, update } = usePreferences();
+  const shortcuts = [...new Set([...prefs.favorites, ...prefs.recent])]
+    .map(id => items.find(item => item.id === id)).filter(item => !!item);
+  const [hidden, setHidden] = useState<string[]>([]);
   const groups = [
     ['Workspace', ['map', 'overview', 'history', 'reports']],
-    ['Management', ['trackers', 'users', 'languages', 'settings']],
+    ['Management', ['trackers', 'icons', 'users', 'languages', 'settings']],
     ['Simulation', ['phone', 'preview']],
   ] as const;
   return (
@@ -90,35 +99,56 @@ export function PortalRail({
           if (e.key === 'Escape') setDrawer(false);
         }}
       >
-        <Link href="/" title="GarunYaan">
-          <img width="36" height="36" alt="GarunYaan" src="/images/garunyaan-icon.svg" />
-          <span>GarunYaan</span>
-        </Link>
-        <button
-          title="Toggle navigation"
-          aria-label="Toggle navigation"
-          aria-expanded={expanded}
-          onClick={() => {
-            if (mobile) return setDrawer(false);
-            setOpen(!open);
-            try {
-              localStorage.setItem(key, String(!open));
-            } catch {}
-          }}
-        >
-          <PanelLeft size={17} />
-          <span>{mobile ? 'Close' : 'Collapse'}</span>
-        </button>
+        <div className="rail-head">
+          <Link href="/" className="rail-brand" title="GarunYaan">
+            <img width="34" height="34" alt="GarunYaan" src="/images/garunyaan-icon.svg" />
+            <span>GarunYaan</span>
+          </Link>
+          <button
+            type="button"
+            className="rail-collapse-btn"
+            title={mobile ? 'Close menu' : expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+            aria-label={mobile ? 'Close menu' : expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+            aria-expanded={expanded}
+            onClick={() => {
+              if (mobile) return setDrawer(false);
+              setOpen(!open);
+              try {
+                localStorage.setItem(key, String(!open));
+              } catch {}
+            }}
+          >
+            {mobile ? (
+              <X size={16} />
+            ) : expanded ? (
+              <ChevronsLeft size={16} />
+            ) : (
+              <ChevronsRight size={16} />
+            )}
+          </button>
+        </div>
+        {expanded && shortcuts.length > 0 && <div>
+          <small>Favorites & recent</small>
+          {shortcuts.map(({ id, label }) => {
+            const Icon = icons[id];
+            return <button key={id} onClick={() => {setDrawer(false); go(id)}}>
+              <Icon size={16}/><span>{label}</span>
+            </button>
+          })}
+        </div>}
         {groups.map(([title, ids]) => {
           const allowed = items.filter((item) => ids.some((id) => id === item.id));
           return allowed.length ? (
             <div key={title}>
-              <small>{title}</small>
-              {allowed.map(({ id, label }) => {
+              <small><button tabIndex={expanded ? 0 : -1} className="gy-group" aria-expanded={!hidden.includes(title)}
+                onClick={() => setHidden(old => old.includes(title) ? old.filter(x => x !== title) : [...old,title])}>
+                {title} {hidden.includes(title) ? '+' : '−'}
+              </button></small>
+              {(!expanded || !hidden.includes(title)) && allowed.map(({ id, label }) => {
                 const Icon = icons[id];
                 return (
+                  <section className="gy-rail-item" key={id}>
                   <button
-                    key={id}
                     title={label}
                     aria-label={label}
                     aria-current={active === id ? 'page' : undefined}
@@ -130,6 +160,13 @@ export function PortalRail({
                     <Icon size={18} />
                     <span>{label}</span>
                   </button>
+                  {expanded && <button className="gy-pin" aria-label={'Favorite ' + label}
+                    aria-pressed={prefs.favorites.includes(id)}
+                    onClick={() => update({ favorites: prefs.favorites.includes(id)
+                      ? prefs.favorites.filter(x => x !== id) : [...prefs.favorites,id] })}>
+                    {prefs.favorites.includes(id) ? '★' : '☆'}
+                  </button>}
+                  </section>
                 );
               })}
             </div>

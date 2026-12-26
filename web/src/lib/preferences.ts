@@ -10,17 +10,26 @@ export const accents = {
 };
 export const defaults = {
   language: 'en',
-  mode: 'system',
-  accent: accents.Orange,
+  mode: 'light',
+  accent: accents.Violet,
   density: 'comfortable',
   scale: 'default',
   reduce: false,
   unit: 'kmh',
+  distanceUnit: 'km',
+  coordFormat: 'dd',
   date: 'en-IN',
   clock: 'auto',
   landing: 'default',
   rtl: false,
   map: 'auto',
+  mapZoom: '13',
+  mapAutoFollow: true,
+  mapShowLabels: true,
+  mapShowLandmarks: true,
+  limits: {battery:20, speed:80, accuracy:50},
+  hiddenStats: [] as string[],
+  mapFirst: false,
   favorites: [] as string[],
   recent: [] as string[],
 };
@@ -29,15 +38,14 @@ export type Preferences = typeof defaults;
 // Also serialized into the document head so the first paint uses the saved palette.
 export function applyAppearance(p: Partial<Preferences>) {
   const html = document.documentElement;
-  const dark =
-    p.mode === 'dark' || (p.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const dark = ['dark', 'midnight', 'amoled'].includes(p.mode || '');
   html.dataset.theme = dark ? 'dark' : 'light';
   html.dataset.density = p.density || 'comfortable';
   html.dataset.scale = p.scale || 'default';
   html.dataset.motion = p.reduce ? 'reduced' : 'auto';
   html.dataset.map = p.map || 'auto';
   html.dir = p.rtl ? 'rtl' : 'ltr';
-  const accent = /^#[a-f0-9]{6}$/i.test(p.accent || '') ? p.accent! : '#f97316';
+  const accent = /^#[a-f0-9]{6}$/i.test(p.accent || '') ? p.accent! : '#7c3aed';
   const rgb = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
   function luminance(values: number[]) {
     return values.reduce(
@@ -83,6 +91,7 @@ export function savedPreferences(id: string): Preferences {
     return {
       ...defaults,
       ...value,
+      mode: ['dark', 'midnight', 'amoled'].includes(value.mode) ? 'dark' : 'light',
       unit: value.unit || localStorage.getItem('gy.speed.' + id) || 'kmh',
     };
   } catch {

@@ -6,14 +6,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AccountLayout } from '@/components/AccountLayout';
 import { Eye, EyeOff } from 'lucide-react';
-import { apiFetch } from '@/lib/session';
+import { API_BASE, apiFetch } from '@/lib/session';
 import type { AuthResponse } from '@shared/types';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export default function LoginPage() {
   const router = useRouter();
   const [identifier, setIdentifier] = useState('');
+  const [capsLock, setCapsLock] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -40,7 +39,7 @@ export default function LoginPage() {
       const auth = data as AuthResponse;
       router.push(loginPath(auth.user));
     } catch {
-      setError('Cannot reach server. Make sure the backend is running on port 4000.');
+      setError('Unable to connect. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -91,6 +90,9 @@ export default function LoginPage() {
           <div className="relative">
             <input
               id="password"
+              onKeyDown={e => setCapsLock(e.getModifierState('CapsLock'))}
+              onKeyUp={e => setCapsLock(e.getModifierState('CapsLock'))}
+              onBlur={() => setCapsLock(false)}
               autoComplete="current-password"
               type={showPassword ? 'text' : 'password'}
               required
@@ -108,6 +110,7 @@ export default function LoginPage() {
               {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
+          {capsLock && <p role="status" className="text-xs font-semibold text-primary">Caps Lock is on</p>}
         </div>
 
         <button

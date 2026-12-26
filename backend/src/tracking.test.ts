@@ -54,15 +54,40 @@ test('local fleet demo accepts simulator fixes and isolates vehicle history', { 
       };
     });
     const history = async () => (await app.inject({ url: route, headers })).json().points;
+    const delta = async (url: string, cursor = 'start', actor = headers) =>
+      (await app.inject({ url: url + '?cursor=' + cursor, headers: actor })).json();
+    const fleet = await delta(live);
+    const trace = await delta(route);
+    assert.equal(fleet.reset, true);
+    assert.equal(trace.reset, true);
+    assert.ok(trace.points.length >= 3);
+    assert.deepEqual((await delta(live, fleet.cursor)).vehicles, []);
+    assert.deepEqual((await delta(route, trace.cursor)).points, []);
+    const isolated = await delta(live, fleet.cursor, otherHeaders);
+    assert.equal(isolated.reset, true);
+    assert.deepEqual(isolated.vehicles, []);
     const [first] = await history();
+    assert.ok(Number.isFinite(Date.parse(first.receivedAt)));
     const send = async (point: object) => (await post('/v1/telemetry/batch', {
       deviceId: first.deviceId, vehicleId: first.vehicleId, points: [point],
     })).json();
     assert.equal((await send(first)).duplicates, 1);
-    const late = await send({ ...first, clientPointId: 'older', recordedAt: new Date(Date.now() - 60000).toISOString() });
+    const late = await send({ ...first, clientPointId: 'older', receivedAt: "fake", recordedAt: new Date(Date.now() - 60000).toISOString() });
     assert.equal(late.accepted, 1);
     assert.equal(late.latest, null);
+    assert.ok(Number.isFinite(Date.parse((await history())[0].receivedAt)));
     assert.equal((await history())[0].clientPointId, 'older');
+    const backfill = await delta(route, trace.cursor);
+    assert.equal(backfill.reset, false);
+    assert.deepEqual(backfill.points.map((p: any) => p.clientPointId), ['older']);
+    assert.deepEqual((await delta(live, fleet.cursor)).vehicles, []);
+    const last = trace.points.at(-1);
+    await send({ ...last, clientPointId: 'newest', recordedAt: new Date(Date.parse(last.recordedAt) + 1000).toISOString() });
+    const changes = await delta(live, fleet.cursor);
+    assert.equal(changes.reset, false);
+    assert.deepEqual(changes.vehicles.map((v: any) => v.vehicleId), [first.vehicleId]);
+    assert.deepEqual((await delta(live, changes.cursor)).vehicles, []);
+    assert.equal((await delta(route, backfill.cursor)).points[0].clientPointId, 'newest');
   } finally {
     ws.close();
     simulator.kill();

@@ -40,6 +40,16 @@ interface StoredUser {
 }
 
 
+function seedPassword(local: string, root = false): string {
+  if (process.env.NODE_ENV !== 'production') return local;
+  if (!root) return randomBytes(32).toString('hex');
+  const password = process.env.GY_ROOT_PASSWORD;
+  if (!password || password.length < 20 || password.length > 128) {
+    throw new Error('Set GY_ROOT_PASSWORD to a random 20-128 character value');
+  }
+  return password;
+}
+
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex');
   const derived = scryptSync(password, salt, 64).toString('hex');
@@ -109,7 +119,7 @@ class AuthStore {
       maxVehicles: 50000,
       licenseHistory: [],
       createdAt: now,
-      passwordHash: hashPassword('root1234'),
+      passwordHash: hashPassword(seedPassword('root1234', true)),
     });
 
     // 2. Sample Admin Partner managed by Root
@@ -144,7 +154,7 @@ class AuthStore {
         },
       ],
       createdAt: now,
-      passwordHash: hashPassword('admin1234'),
+      passwordHash: hashPassword(seedPassword('admin1234')),
     });
 
     // 3. Sample Fleet/User account owned under admin_agra
@@ -179,7 +189,7 @@ class AuthStore {
         },
       ],
       createdAt: now,
-      passwordHash: hashPassword('demo1234'),
+      passwordHash: hashPassword(seedPassword('demo1234')),
     });
 
     // Seed initial licensed vehicles matching TelemetryStore
@@ -480,10 +490,100 @@ class AuthStore {
     return { ok: true };
   }
 
+  updateProfile(
+    actorId: string,
+    input: {
+      fullName?: string;
+      fleetName?: string;
+      country?: string;
+      phone?: string;
+      mapRegion?: string;
+      speedUnit?: 'kmh' | 'mph';
+    }
+  ): { ok: true; user: AuthUser } | { ok: false; statusCode: number; error: string } {
+    const user = this.usersById.get(actorId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Account not found.' };
+    }
+
+    if (input.fullName) user.fullName = input.fullName.trim();
+    if (input.fleetName) user.fleetName = input.fleetName.trim();
+    if (input.mapRegion !== undefined) user.mapRegion = input.mapRegion.trim() || undefined;
+    if (input.speedUnit) user.speedUnit = input.speedUnit;
+
+    if (input.country !== undefined || input.phone !== undefined) {
+      const nextPhone = normalizePhoneForCountry(
+        input.phone ?? user.phone,
+        input.country ?? user.country
+      );
+      if (nextPhone.phone && nextPhone.phone !== user.phone) {
+        const existing = this.usersByPhoneKey.get(`${nextPhone.dialCode}${nextPhone.phone}`);
+        if (existing && existing.id !== user.id) {
+          return { ok: false, statusCode: 409, error: 'This mobile number is already linked to another account.' };
+        }
+      }
+      if (user.phone) {
+        this.usersByPhoneKey.delete(`${user.dialCode}${user.phone}`);
+        this.usersByPhoneKey.delete(user.phone);
+      }
+      user.country = nextPhone.country;
+      user.dialCode = nextPhone.dialCode;
+      user.phone = nextPhone.phone;
+      if (user.phone) {
+        this.usersByPhoneKey.set(`${user.dialCode}${user.phone}`, user);
+        this.usersByPhoneKey.set(user.phone, user);
+      }
+    }
+
+    this.saveUser(user);
+    return { ok: true, user: this.toPublicUser(user) };
+  }
+
+  changePassword(
+    actorId: string,
+    currentPassword: string,
+    newPassword: string
+  ): { ok: true } | { ok: false; statusCode: number; error: string } {
+    const user = this.usersById.get(actorId);
+    if (!user) {
+      return { ok: false, statusCode: 404, error: 'Account not found.' };
+    }
+    if (!verifyPassword(currentPassword, user.passwordHash)) {
+      return { ok: false, statusCode: 403, error: 'Current password is incorrect.' };
+    }
+    user.passwordHash = hashPassword(newPassword);
+    this.saveUser(user);
+    return { ok: true };
+  }
+
   getUserFromToken(token: string): AuthUser | null {
     const decoded = sessions.get(digest(token));
     if (!decoded || decoded.expires <= Date.now()) return null;
     const user = this.usersById.get(decoded.sub);
+    if (!user || user.status === 'suspended') return null;
+    return this.toPublicUser(user);
+  }
+
+  private wsTickets = new Map<string, { sub: string; expires: number }>();
+
+  createWsTicket(token: string): string | null {
+    const user = this.getUserFromToken(token);
+    if (!user) return null;
+    for (const [k, v] of this.wsTickets) {
+      if (v.expires <= Date.now()) this.wsTickets.delete(k);
+    }
+    const ticket = randomBytes(24).toString('base64url');
+    this.wsTickets.set(digest(ticket), { sub: user.id, expires: Date.now() + 60000 });
+    return ticket;
+  }
+
+  getUserFromWsTicket(ticket: string): AuthUser | null {
+    const hash = digest(ticket);
+    const entry = this.wsTickets.get(hash);
+    if (!entry) return null;
+    this.wsTickets.delete(hash);
+    if (entry.expires <= Date.now()) return null;
+    const user = this.usersById.get(entry.sub);
     if (!user || user.status === 'suspended') return null;
     return this.toPublicUser(user);
   }
@@ -946,6 +1046,7 @@ class AuthStore {
       vehicleLabel: string;
       driverName: string;
       driverPhone?: string;
+      iconId?: string;
       targetFleetId?: string;
     }
   ): { ok: true; vehicle: LicensedVehicle } | { ok: false; statusCode: number; error: string } {
@@ -1001,6 +1102,7 @@ class AuthStore {
       vehicleLabel: input.vehicleLabel,
       driverName: input.driverName,
       driverPhone: input.driverPhone || '',
+      iconId: input.iconId || 'truck',
       pairingCode: '',
       status: 'active',
       createdAt: new Date().toISOString(),
@@ -1077,7 +1179,7 @@ class AuthStore {
   updateVehicle(
     actor: AuthUser,
     vehicleId: string,
-    patch: { status?: 'active' | 'inactive'; vehicleLabel?: string; driverName?: string }
+    patch: { status?: 'active' | 'inactive'; vehicleLabel?: string; driverName?: string; iconId?: string }
   ): { ok: true; vehicle: LicensedVehicle } | { ok: false; statusCode: number; error: string } {
     const vehicle = this.vehiclesById.get(vehicleId);
     if (!vehicle) {
@@ -1096,7 +1198,8 @@ class AuthStore {
 
     if (patch.status) vehicle.status = patch.status;
     if (patch.vehicleLabel) vehicle.vehicleLabel = patch.vehicleLabel;
-    if (patch.driverName) vehicle.driverName = patch.driverName;
+    if (patch.driverName !== undefined) vehicle.driverName = patch.driverName;
+    if (patch.iconId) vehicle.iconId = patch.iconId;
 
     return { ok: true, vehicle };
   }

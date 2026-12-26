@@ -3,6 +3,8 @@ import { RadioTower, X } from 'lucide-react';
 import type { AuthUser, LicensedVehicle } from '@shared/types';
 import { useModalFocus } from './ui/Feedback';
 import { apiFetch, API_BASE } from '@/lib/session';
+import { useIconLibrary } from '@/lib/iconLibrary';
+import { ManagedIconGlyph } from './IconManagerSection';
 
 export function TrackerForm({
   tracker,
@@ -24,6 +26,9 @@ export function TrackerForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const { icons } = useIconLibrary();
+  const trackerIcons = icons.filter((i) => i.category === 'tracker');
+  const [iconId, setIconId] = useState(tracker?.iconId || 'truck');
   useEffect(() => {
     function esc(e: KeyboardEvent) {
       if (e.key === 'Escape' && !busy) close();
@@ -48,8 +53,13 @@ export function TrackerForm({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(
             tracker
-              ? { vehicleLabel, driverName: String(values.get('contact') || '').trim() }
-              : { registrationNumber, vehicleLabel, targetFleetId: fleets ? fleet : undefined }
+              ? { vehicleLabel, driverName: String(values.get('contact') || '').trim(), iconId }
+              : {
+                  registrationNumber,
+                  vehicleLabel,
+                  iconId,
+                  targetFleetId: fleets ? fleet : undefined,
+                }
           ),
         }
       );
@@ -101,6 +111,30 @@ export function TrackerForm({
               <input name="contact" defaultValue={tracker.driverName} />
             </label>
           )}
+          <div className="space-y-1.5">
+            <span className="text-xs font-semibold text-ink block">Tracker icon</span>
+            <div className="grid grid-cols-4 gap-2">
+              {trackerIcons.map((item) => {
+                const selected = iconId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setIconId(item.id)}
+                    title={item.name}
+                    className={`flex flex-col items-center gap-1 p-2 rounded-xl border text-[11px] font-medium transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-line text-subtle hover:text-ink'
+                    }`}
+                  >
+                    <ManagedIconGlyph icon={item} size={18} />
+                    <span className="truncate w-full text-center">{item.name.split(' ')[0]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           {!tracker && fleets && (
             <>
               {fleets.length > 6 && (

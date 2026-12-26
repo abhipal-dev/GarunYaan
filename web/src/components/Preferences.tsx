@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Moon, Sun, Monitor, Check } from 'lucide-react';
+import { Moon, Sun, Check } from 'lucide-react';
 import {
   accents,
   applyAppearance,
@@ -33,15 +33,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       set(next);
       applyAppearance(next);
     };
-    const media = matchMedia('(prefers-color-scheme: dark)');
     load();
     window.addEventListener('storage', load);
     window.addEventListener('gy-account', load);
-    media.addEventListener('change', load);
     return () => {
       window.removeEventListener('storage', load);
       window.removeEventListener('gy-account', load);
-      media.removeEventListener('change', load);
     };
   }, []);
   function update(patch: Partial<Preferences>) {
@@ -60,13 +57,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
 export function ThemeToggle() {
   const { prefs, update } = usePreferences();
-  const [Icon, next] =
-    prefs.mode === 'light'
-      ? ([Sun, 'dark'] as const)
-      : prefs.mode === 'dark'
-        ? ([Moon, 'system'] as const)
-        : ([Monitor, 'light'] as const);
-  const title = 'Theme · ' + prefs.mode + ' · Switch to ' + next;
+  const next = prefs.mode === 'dark' ? 'light' : 'dark';
+  const Icon = next === 'light' ? Sun : Moon;
+  const title = 'Switch to ' + next + ' mode';
   return (
     <button
       type="button"
@@ -112,7 +105,7 @@ export function Settings({ user }: { user: AuthUser }) {
       </nav>
       {tab === 'Appearance' && (
         <>
-          {select('mode', 'Theme', { system: 'System', light: 'Light', dark: 'Dark' })}
+          {select('mode', 'Theme', { light: 'Light', dark: 'Dark' })}
           <div className="space-y-3">
             <p>Accent colour</p>
             <div className="flex flex-wrap gap-2">
